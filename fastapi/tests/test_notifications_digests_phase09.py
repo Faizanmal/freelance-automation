@@ -505,7 +505,7 @@ class NotificationsPhase09Tests(unittest.IsolatedAsyncioTestCase):
     # 12. Cross-User Access Prevention (Inbox Security)
     # ---------------------------------------------------------------------
     async def test_cross_user_inbox_access_prevention(self) -> None:
-        from fastapi import HTTPException
+        from fastapi import HTTPException, Response
         from app.api.v1.notifications import mark_notification_read
 
         session = AsyncMock()
@@ -530,7 +530,9 @@ class NotificationsPhase09Tests(unittest.IsolatedAsyncioTestCase):
 
         # User A attempts to mark User B's notification as read
         with self.assertRaises(HTTPException) as ctx:
-            await mark_notification_read(55, session=session, current_user=user_a)
+            await mark_notification_read(
+                55, session=session, current_user=user_a, response=Response()
+            )
 
         self.assertEqual(ctx.exception.status_code, 404)
 

@@ -89,3 +89,47 @@ class NotificationServiceTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertTrue(results[0].delivered)
         self.assertIsNone(results[0].error)
+
+    def test_digest_email_includes_list_unsubscribe_header(self) -> None:
+        from unittest.mock import MagicMock, patch
+
+        service = NotificationService()
+        payload = NotificationPayload(
+            user_id="user-1",
+            title="Signal Desk digest",
+            body="Digest contents.",
+            channels=[NotificationChannel.EMAIL],
+            digest=True,
+            destinations={"email": "user@example.com"},
+        )
+
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_client = MagicMock()
+        mock_client.__enter__.return_value.post.return_value = mock_response
+
+        with (
+            patch.dict(
+                "os.environ",
+                {
+                    "RESEND_API_KEY": "re_test_key",
+                    "EMAIL_FROM": "Signal Desk <noreply@example.com>",
+                },
+                clear=False,
+            ),
+            patch(
+                "backend.application.services.notification_service.email_preference_links",
+                return_value=("https://signaldesk.com/unsubscribe?token=test", "https://signaldesk.com/preferences"),
+            ),
+            patch("httpx.Client", return_value=mock_client),
+        ):
+            results = asyncio.run(service.dispatch(payload))
+
+        self.assertTrue(results[0].delivered)
+        request_payload = mock_client.__enter__.return_value.post.call_args.kwargs[
+            "json"
+        ]
+        self.assertEqual(
+            request_payload["headers"]["List-Unsubscribe"],
+            "<https://signaldesk.com/unsubscribe?token=test>",
+        )

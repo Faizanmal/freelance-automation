@@ -1,7 +1,7 @@
 """Branded, accessible HTML and plain-text email templates for Signal Desk digests and alerts.
 
 Designed to meet WCAG AA contrast standards, responsive layout, clear why-matched provenance,
-and RFC 8058 compliant one-click unsubscribe and sender reputation safeguards.
+and scoped unsubscribe confirmation links.
 """
 
 from __future__ import annotations
@@ -63,11 +63,11 @@ def render_digest_email(
             "Adjust your delivery days, quiet hours, or hunt criteria anytime:",
             preferences_url,
             "",
-            "To pause or unsubscribe instantly:",
+            "To unsubscribe, open this confirmation link:",
             unsubscribe_url,
             "",
             "Signal Desk · Freelance Intelligence Platform",
-            "100 Pine Street, San Francisco, CA 94111",
+            "Manage email preferences using the links above.",
         ]
     )
     plain_text = "\n".join(text_lines)
@@ -163,10 +163,10 @@ def render_digest_email(
       <p style="margin: 0 0 12px 0;">
         <a href="{safe_prefs}" style="color: #0ea5e9; text-decoration: underline;">Configure Delivery &amp; Quiet Hours</a>
         &nbsp;&nbsp;•&nbsp;&nbsp;
-        <a href="{safe_unsub}" style="color: #64748b; text-decoration: underline;">Instant Unsubscribe</a>
+        <a href="{safe_unsub}" style="color: #64748b; text-decoration: underline;">Confirm Unsubscribe</a>
       </p>
       <p style="margin: 0; color: #94a3b8;">
-        Signal Desk · 100 Pine Street, San Francisco, CA 94111<br />
+        Signal Desk · Email preferences are available using the links above.<br />
         Preserving independent ingestion &amp; delivery clocks.
       </p>
     </div>

@@ -23,7 +23,7 @@ from database.models.lead_action import UserLeadAction
 from database.models.notification import NotificationRecord
 from database.models.preference import UserPreferences
 from database.models.user import User
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -346,14 +346,24 @@ async def delete_current_user(
     )
     await session.commit()
 
-    if settings.stripe_enabled and current_user.stripe_subscription_id:
+    if current_user.stripe_subscription_id:
+        if not settings.stripe_secret_key:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="We could not safely confirm subscription cancellation. Contact support to complete account deletion.",
+            )
         try:
             import stripe
 
             stripe.api_key = settings.stripe_secret_key
-            stripe.Subscription.cancel(current_user.stripe_subscription_id)
-        except Exception:
-            pass
+            canceled = stripe.Subscription.cancel(current_user.stripe_subscription_id)
+            if canceled.get("status") != "canceled":
+                raise RuntimeError("Stripe did not confirm subscription cancellation")
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="We could not cancel your subscription, so your account was not deleted. Please retry or contact support.",
+            ) from exc
 
     EmailService.send_account_alert(
         current_user.email,

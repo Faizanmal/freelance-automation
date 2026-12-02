@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 from typing import Annotated, Any, Literal
+from datetime import UTC, datetime
 import logging
 import random
 import time
 import urllib.parse
+import jwt
 
 from app.api.dependencies import get_current_user
+from app.core.security.jwt import decode_email_unsubscribe_token
 from app.core.middleware import get_request_id
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
@@ -46,6 +49,10 @@ from database.models.user import User
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 router = APIRouter(prefix="/preferences", tags=["preferences"])
+
+
+class EmailUnsubscribeRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=4096)
 
 
 ExperienceLevel = Literal["any", "junior", "mid", "senior", "lead"]
@@ -672,8 +679,6 @@ async def unsubscribe_notifications(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> PreferencesOut:
     """One-click authenticated unsubscribe from all outbound email digests and alerts."""
-    from datetime import UTC, datetime
-
     prefs = await _get_or_create_preferences(session, user)
     prefs.is_unsubscribed = True
     prefs.unsubscribed_at = datetime.now(UTC)
@@ -681,6 +686,30 @@ async def unsubscribe_notifications(
     await session.commit()
     await session.refresh(prefs)
     return _prefs_out(prefs)
+
+
+@router.post("/email-unsubscribe")
+async def unsubscribe_from_email_link(
+    payload: EmailUnsubscribeRequest,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, str]:
+    """Confirm an email opt-out from a scoped, signed link token."""
+    try:
+        user_id = decode_email_unsubscribe_token(payload.token)
+    except jwt.InvalidTokenError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="This unsubscribe link is invalid or expired.",
+        ) from exc
+
+    user = await session.get(User, user_id)
+    if user is not None:
+        prefs = await _get_or_create_preferences(session, user)
+        prefs.is_unsubscribed = True
+        prefs.unsubscribed_at = datetime.now(UTC)
+        session.add(prefs)
+        await session.commit()
+    return {"status": "unsubscribed"}
 
 
 async def _load_match_candidate_jobs(

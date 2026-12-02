@@ -108,13 +108,13 @@ test('renders authenticated desk and fetches jobs', async () => {
     expect(screen.getByText('Software Engineer')).toBeInTheDocument()
   })
   expect(screen.getByText('Tech Corp · Remote')).toBeInTheDocument()
-  expect(screen.getByText('1 opportunities stored')).toBeInTheDocument()
+  expect(screen.getByText('1 indexed')).toBeInTheDocument()
   await waitFor(() => {
     expect(screen.getByRole('button', { name: /refresh inventory/i })).toBeInTheDocument()
   })
   expect(screen.getAllByRole('link', { name: /^hunt rules$/i }).length).toBeGreaterThanOrEqual(1)
   expect(screen.getByTestId('activation-checklist')).toBeInTheDocument()
-  expect(screen.getByText(/1 opportunities stored/i)).toBeInTheDocument()
+  expect(screen.getByText(/1 indexed/i)).toBeInTheDocument()
   await waitFor(() => {
     expect(screen.getByTestId('desk-status')).toHaveTextContent(/online/i)
   })
@@ -128,8 +128,8 @@ test('renders marketing hero without scrape when logged out', async () => {
 
   render(<HomePage />)
 
-  expect(screen.getByRole('link', { name: /see pricing/i })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /start free/i })).toBeInTheDocument()
+  expect(screen.getAllByRole('link', { name: /pricing \(pro planned\)/i }).length).toBeGreaterThanOrEqual(1)
+  expect(screen.getAllByRole('link', { name: /try the guided demo/i }).length).toBeGreaterThanOrEqual(1)
   expect(screen.queryByRole('button', { name: /refresh inventory/i })).not.toBeInTheDocument()
-  expect(screen.getByText(/outside bid wars/i)).toBeInTheDocument()
+  expect(screen.getByText(/guest preview\. open signup and paid pro are currently closed/i)).toBeInTheDocument()
 })

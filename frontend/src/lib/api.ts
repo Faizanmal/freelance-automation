@@ -1680,6 +1680,18 @@ export async function unsubscribeNotifications() {
   });
 }
 
+export async function unsubscribeWithEmailToken(token: string): Promise<void> {
+  const response = await fetch(`${requireApiBase()}/preferences/email-unsubscribe`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new Error(payload?.detail || "This unsubscribe link is invalid or expired.");
+  }
+}
+
 
 
 export async function healthLive() {
@@ -1825,6 +1837,10 @@ export async function register(email: string, password: string, full_name?: stri
     method: "POST",
     body: JSON.stringify({ email, password, full_name }),
   });
+}
+
+export async function getAuthConfig(): Promise<{ signup_enabled: boolean }> {
+  return request<{ signup_enabled: boolean }>("/auth/config");
 }
 
 

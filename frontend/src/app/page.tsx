@@ -287,26 +287,29 @@ export default function HomePage() {
               className="mt-3 text-4xl leading-[1.08] tracking-tight text-[var(--text)] md:text-6xl"
               style={{ fontFamily: "var(--font-display), Georgia, serif" }}
             >
-              Find actionable freelance work outside bid wars
+              See how Signal Desk reviews public work listings
             </h1>
             <p className="mt-5 max-w-xl text-lg text-[var(--text-secondary)]">
-              Set Hunt Rules once. We surface public contract posts from the open web and company boards, rank them for
-              fit, and email a short digest. You pitch on the original listing — we never invent jobs or auto-apply.
+              Explore sample leads and see how matching explains fit and missing skills. Source listings may include
+              different work types; check each original post for current details before acting.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
-                href="/auth?mode=register"
+                href="/leads"
                 className="inline-flex h-10 items-center rounded-[var(--radius)] bg-[var(--accent)] px-5 text-sm font-semibold text-[var(--accent-foreground)] hover:bg-[var(--accent-hover)]"
               >
-                Start free
+                Try the guided demo
               </Link>
               <Link
                 href="/pricing"
                 className="inline-flex h-10 items-center rounded-[var(--radius)] border border-[var(--border)] px-5 text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)]"
               >
-                See pricing
+                Pricing (Pro planned)
               </Link>
             </div>
+            <p className="mt-3 text-xs text-[var(--text-muted)]">
+              Guest preview. Open signup and paid Pro are currently closed.
+            </p>
           </div>
         </section>
 
@@ -406,14 +409,14 @@ export default function HomePage() {
                 <span className="text-xs font-semibold tracking-wider text-[var(--text-muted)] uppercase">Live Desk Preview</span>
               </div>
               <h2 className="mt-1 text-2xl" style={{ fontFamily: "var(--font-display), Georgia, serif" }}>
-                Recent opportunities from our shared hunt pool
+                Recent listings from our shared source pool
               </h2>
               <p className="mt-1 text-sm text-[var(--text-muted)]">
                 {loading
-                  ? "Loading live contract opportunities from our shared hunt pool…"
+                  ? "Loading recent listings from public sources…"
                   : total > 0
-                    ? `${total} contract opportunities indexed in the shared pool (latest ${Math.min(total, 300)} scanned per hunt) across direct client posts, ATS boards, and developer communities.`
-                    : "Contract opportunities sourced across direct client posts, ATS boards, and developer communities."}
+                    ? `${total} source records in the raw inventory. The sample feed filters obvious non-postings, but each listing’s work type and details still need to be confirmed on the original source.`
+                    : "Recent listings from direct posts, company boards, and developer communities. Check each original source for current details and work type."}
               </p>
             </div>
             <Link
@@ -433,7 +436,7 @@ export default function HomePage() {
           ) : visibleJobs.length === 0 ? (
             <EmptyState
               title="No public sample listings yet"
-              description="Start free, verify email, set Hunt Rules — then open Leads when the desk has fits."
+              description="Create an account, set Hunt Rules, and review matched leads when the desk finds them."
               actionHref="/help"
               actionLabel="How it works"
             />
@@ -455,18 +458,13 @@ export default function HomePage() {
                       ) : null}
                     </div>
                     <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                      {[job.company, job.location].filter(Boolean).join(" · ") || "Remote contract"}
+                      {[job.company, job.location].filter(Boolean).join(" · ") || "Source details unavailable"}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
                     {job.budget_label ? (
                       <span className="text-xs font-medium text-[var(--text-muted)]">
                         {job.budget_label}
-                      </span>
-                    ) : job.budget_min || job.budget_max ? (
-                      <span className="text-xs font-medium text-[var(--text-muted)]">
-                        ${job.budget_min ?? 0}
-                        {job.budget_max ? ` - $${job.budget_max}` : "+"}
                       </span>
                     ) : null}
                     <a
@@ -475,7 +473,7 @@ export default function HomePage() {
                       rel="noopener noreferrer"
                       className="inline-flex h-8 items-center gap-1 rounded-[var(--radius)] border border-[var(--border)] px-3 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
                     >
-                      View post
+                      Check original
                     </a>
                   </div>
                 </div>
@@ -493,24 +491,24 @@ export default function HomePage() {
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-[var(--text)]">
-                  Get high-fit contract posts delivered directly to your inbox
+                  Explore the sample lead desk
                 </h3>
                 <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                  Signal Desk filters noise, scores jobs against your exact tech stack and rates, and delivers tailored outreach hooks.
+                  Preview how Signal Desk ranks source listings. Confirm work type, freshness, and terms on each original post.
                 </p>
               </div>
               <div className="flex shrink-0 gap-3">
                 <Link
-                  href="/auth?mode=register"
+                  href="/leads"
                   className="inline-flex h-10 items-center justify-center rounded-[var(--radius)] bg-[var(--accent)] px-5 text-sm font-semibold text-[var(--accent-foreground)] hover:bg-[var(--accent-hover)]"
                 >
-                  Create free account
+                  Try the guided demo
                 </Link>
                 <Link
                   href="/pricing"
                   className="inline-flex h-10 items-center justify-center rounded-[var(--radius)] border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface)]"
                 >
-                  Compare plans
+                  Pricing (Pro planned)
                 </Link>
               </div>
             </div>
@@ -913,7 +911,7 @@ export default function HomePage() {
               Latest in the desk
             </h2>
             <p className="mt-1 text-sm text-[var(--text-muted)]">
-              {loading ? "Loading inventory…" : `${total} opportunities stored`}
+              {loading ? "Loading inventory…" : `${total} raw source records`}
             </p>
           </div>
           <div className="flex flex-wrap gap-4 text-sm">

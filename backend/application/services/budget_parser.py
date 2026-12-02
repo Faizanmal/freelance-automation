@@ -302,9 +302,16 @@ def describe_budget(
     budget_max: float | None,
     enrichment: Mapping[str, Any] | None,
 ) -> str | None:
-    """Format a persisted job's budget using its stored period and currency."""
-    period = stored_period(enrichment, budget_min, budget_max)
-    currency = (enrichment or {}).get("budget_currency")
+    """Show pay only when source evidence includes both currency and period."""
+    source_data = enrichment or {}
+    raw_period = source_data.get("budget_period")
+    currency = source_data.get("budget_currency")
+    if not raw_period or not currency:
+        return None
+    period = normalize_period(raw_period)
+    currency = _CURRENCY_CODES.get(str(currency).strip().lower())
+    if period == "unknown" or currency is None:
+        return None
     top = budget_max if budget_max is not None else budget_min
     if top is not None:
         if period == "monthly" and top < 100:

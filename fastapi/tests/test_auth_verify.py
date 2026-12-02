@@ -52,6 +52,7 @@ class AuthVerifyTests(unittest.IsolatedAsyncioTestCase):
             is_production=False,
             debug=True,
             allow_dev_auth_helpers=True,
+            public_signup_enabled=True,
             email_smtp_host=None,
             public_app_url="http://localhost:3000",
         )
@@ -100,6 +101,7 @@ class AuthVerifyTests(unittest.IsolatedAsyncioTestCase):
             is_production=True,
             debug=False,
             allow_dev_auth_helpers=False,
+            public_signup_enabled=True,
             email_smtp_host=None,
             public_app_url="https://app.example.com",
         )
@@ -146,6 +148,7 @@ class AuthVerifyTests(unittest.IsolatedAsyncioTestCase):
             is_production=True,
             debug=False,
             allow_dev_auth_helpers=False,
+            public_signup_enabled=True,
             email_smtp_host="smtp.example.com",
             public_app_url="https://app.example.com",
         )

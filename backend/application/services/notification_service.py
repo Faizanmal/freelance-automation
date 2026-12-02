@@ -14,6 +14,8 @@ from datetime import UTC, datetime, time, timedelta
 from enum import Enum
 from typing import Any, Protocol
 
+from backend.application.services.email_links import email_preference_links
+
 
 class NotificationChannel(str, Enum):
     TELEGRAM = "telegram"
@@ -360,6 +362,7 @@ class EmailAdapter:
         title: str,
         body: str,
         html_body: str | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         from email.mime.multipart import MIMEMultipart
         from email.mime.text import MIMEText
@@ -368,6 +371,8 @@ class EmailAdapter:
         msg["From"] = from_address
         msg["To"] = to_address
         msg["Subject"] = title
+        for name, value in (headers or {}).items():
+            msg[name] = value
         msg.attach(MIMEText(body, "plain"))
         if html_body:
             msg.attach(MIMEText(html_body, "html"))
@@ -389,25 +394,20 @@ class EmailAdapter:
         title: str,
         body: str,
         html_body: str | None = None,
+        headers: dict[str, str] | None = None,
     ) -> tuple[int, str]:
         import httpx
 
-        app_url = (
-            self._cfg("PUBLIC_APP_URL", "public_app_url", "http://localhost:3000")
-            or "http://localhost:3000"
-        ).rstrip("/")
         payload: dict[str, Any] = {
             "from": from_address,
             "to": [to_address],
             "subject": title,
             "text": body,
-            "headers": {
-                "List-Unsubscribe": f"<{app_url}/preferences>",
-                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-            },
         }
         if html_body:
             payload["html"] = html_body
+        if headers:
+            payload["headers"] = headers
         with httpx.Client(timeout=10.0) as client:
             resp = client.post(
                 "https://api.resend.com/emails",
@@ -435,6 +435,14 @@ class EmailAdapter:
                 channel=self.channel, delivered=False, error="provider_not_configured"
             )
 
+        email_headers: dict[str, str] = {}
+        if (
+            envelope.digest
+            or envelope.metadata.get("event_type") == "immediate_alert"
+        ):
+            unsubscribe_url, _ = email_preference_links(envelope.user_id)
+            email_headers["List-Unsubscribe"] = f"<{unsubscribe_url}>"
+
         resend_error: str | None = None
         if resend_key:
             try:
@@ -446,6 +454,7 @@ class EmailAdapter:
                     envelope.title,
                     envelope.body,
                     envelope.html_body,
+                    email_headers,
                 )
                 if 200 <= status_code < 300:
                     return NotificationResult(
@@ -479,6 +488,7 @@ class EmailAdapter:
                 envelope.title,
                 envelope.body,
                 envelope.html_body,
+                email_headers,
             )
             return NotificationResult(
                 channel=self.channel, delivered=True, message_id="smtp"

@@ -60,6 +60,7 @@ class UserService:
         google_id: str,
         email: str,
         full_name: str | None = None,
+        allow_create: bool = True,
     ) -> tuple[User, bool]:
         """
         Authenticate an existing user by Google ID or email, or create a new user.
@@ -100,6 +101,9 @@ class UserService:
             await self.user_repository.update(user)
             return user, False
 
+        if not allow_create:
+            raise AccountLinkError("New account registration is currently closed.")
+
         # 3. Create a brand new user
         random_password = secrets.token_urlsafe(32)
         hashed_password = self.hash_password(random_password)
@@ -125,6 +129,7 @@ class UserService:
         github_id: str,
         email: str,
         full_name: str | None = None,
+        allow_create: bool = True,
     ) -> tuple[User, bool]:
         """
         Authenticate an existing user by GitHub ID or email, or create a new user.
@@ -163,6 +168,9 @@ class UserService:
                 user.full_name = full_name
             await self.user_repository.update(user)
             return user, False
+
+        if not allow_create:
+            raise AccountLinkError("New account registration is currently closed.")
 
         # 3. Create a brand new user
         random_password = secrets.token_urlsafe(32)

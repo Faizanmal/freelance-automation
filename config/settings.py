@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     refresh_token_expire_minutes: int = Field(
         60 * 24 * 14, alias="REFRESH_TOKEN_EXPIRE_MINUTES"
     )
+    # Compose production defaults this off; open only after the release gate passes.
+    public_signup_enabled: bool = Field(True, alias="PUBLIC_SIGNUP_ENABLED")
 
     cors_origins: str = Field(
         "http://localhost:3000,http://127.0.0.1:3000,https://freelance-automation-xi.vercel.app", alias="CORS_ORIGINS"

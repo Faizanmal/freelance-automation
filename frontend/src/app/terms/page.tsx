@@ -7,11 +7,13 @@ export default function TermsPage() {
 
       <div className="space-y-6 leading-relaxed text-[var(--fog)]">
         <p className="text-sm text-[var(--mute)]">
-          Last updated: October 31, 2026. Signal Desk is the product name. The legal contracting entity and service jurisdiction must be identified before open public signup or paid access. Contact{" "}
+          Last updated: October 31, 2026. Signal Desk is the product name. The legal contracting entity
+          and service jurisdiction must be identified before open public signup or paid access. For
+          support, email{" "}
           <a className="text-[var(--signal)]" href="mailto:support@signaldesk.com">
             support@signaldesk.com
           </a>
-          ).
+          .
         </p>
 
         <section>

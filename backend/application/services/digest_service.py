@@ -20,6 +20,8 @@ from backend.application.services.billing import (
     destinations_from_preferences,
     is_pro,
 )
+from backend.application.services.budget_parser import describe_budget
+from backend.application.services.email_links import email_preference_links
 from backend.application.services.digest_scheduler import (
     calculate_next_send,
     get_user_zone,
@@ -41,7 +43,7 @@ from backend.application.services.persistent_notifications import (
 from backend.infrastructure.repositories.job_repository import SQLAlchemyJobRepository
 from database.models.job import JobRecord
 from database.models.lead_action import UserLeadAction
-from database.models.notification import DigestSentJob, NotificationRecord
+from database.models.notification import DigestSentJob
 from database.models.preference import UserPreferences
 from database.models.user import User
 from notifications.templates.email_templates import (
@@ -51,21 +53,14 @@ from notifications.templates.email_templates import (
 
 
 def _format_budget_display(job: Any) -> str:
-    """Accurately formats budget without inventing counts or currency numbers."""
-    b_min = getattr(job, "budget_min", None)
-    b_max = getattr(job, "budget_max", None)
-    curr = getattr(job, "compensation_currency", None) or "$"
-    period = getattr(job, "compensation_period", None) or ""
-
-    if b_min and b_max:
-        if b_min == b_max:
-            return f"{curr}{b_min:,.0f} {period}".strip()
-        return f"{curr}{b_min:,.0f} - {curr}{b_max:,.0f} {period}".strip()
-    if b_min:
-        return f"From {curr}{b_min:,.0f} {period}".strip()
-    if b_max:
-        return f"Up to {curr}{b_max:,.0f} {period}".strip()
-    return "Not specified"
+    """Display compensation only when currency and period evidence are known."""
+    enrichment = getattr(job, "enrichment", None)
+    label = describe_budget(
+        getattr(job, "budget_min", None),
+        getattr(job, "budget_max", None),
+        enrichment if isinstance(enrichment, dict) else {},
+    )
+    return label or "Not specified"
 
 
 def _build_concise_why_matched(lead: dict[str, Any], prefs: UserPreferences) -> str:
@@ -290,9 +285,7 @@ class DigestService:
         dedup_key = f"digest:{user.id}:{local_date_str}:email"
 
         # URLs for template
-        app_url = "http://localhost:3000"
-        unsubscribe_url = f"{app_url}/preferences?action=unsubscribe&user_id={user.id}"
-        preferences_url = f"{app_url}/preferences?tab=alerts"
+        unsubscribe_url, preferences_url = email_preference_links(str(user.id))
 
         if leads:
             text_body, html_body = render_digest_email(
@@ -350,7 +343,13 @@ class DigestService:
                 priority=NotificationPriority.NORMAL,
                 digest=True,
                 destinations=destinations,
-                metadata={"outbox_id": record.id, "lead_count": len(leads)},
+                html_body=html_body,
+                metadata={
+                    "outbox_id": record.id,
+                    "lead_count": len(leads),
+                    "event_type": "digest",
+                    "group_key": f"digest:{local_date_str}",
+                },
             )
         )
         delivered_count = int(outcomes.get("delivered_count") or 0)
@@ -373,28 +372,7 @@ class DigestService:
                     )
         else:
             record.status = "failed"
-            record.last_error = "dispatcher_failed"
-
-        # Also mirror in-app inbox entry if enabled or default
-        inbox_entry = NotificationRecord(
-            public_id=f"inbox-{record.id}-{datetime.now(UTC).timestamp()}",
-            user_id=str(user.id),
-            title=title,
-            body=text_body[:300] + ("..." if len(text_body) > 300 else ""),
-            channels=["in_app"],
-            priority="normal",
-            digest=True,
-            status="delivered",
-            event_type="digest",
-            group_key=f"digest:{local_date_str}",
-            is_read=False,
-            metadata_json={
-                "lead_count": len(leads),
-                "date": local_date_str,
-            },
-        )
-        self.session.add(inbox_entry)
-        await self.session.flush()
+            record.last_error = record.last_error or "dispatcher_failed"
 
         return success
 
@@ -409,9 +387,7 @@ class DigestService:
         local_date_str = local_now.strftime("%Y-%m-%d")
 
         leads = await self.selector.select_digest_leads(user, prefs)
-        app_url = "http://localhost:3000"
-        unsubscribe_url = f"{app_url}/preferences?action=unsubscribe&user_id={user.id}"
-        preferences_url = f"{app_url}/preferences?tab=alerts"
+        unsubscribe_url, preferences_url = email_preference_links(str(user.id))
 
         if leads:
             text_body, html_body = render_digest_email(
@@ -457,9 +433,7 @@ class DigestService:
         local_date_str = datetime.now(UTC).astimezone(tz).strftime("%Y-%m-%d")
 
         leads = await self.selector.select_digest_leads(user, prefs)
-        app_url = "http://localhost:3000"
-        unsubscribe_url = f"{app_url}/preferences?action=unsubscribe&user_id={user.id}"
-        preferences_url = f"{app_url}/preferences?tab=alerts"
+        unsubscribe_url, preferences_url = email_preference_links(str(user.id))
 
         title = f"[TEST] Signal Desk Digest Preview — {len(leads)} Leads ({local_date_str})"
         if leads:
@@ -492,6 +466,7 @@ class DigestService:
                 priority=NotificationPriority.NORMAL,
                 digest=True,
                 destinations=destinations,
+                html_body=html_body,
                 metadata={"test_send": True, "lead_count": len(leads)},
             )
         )

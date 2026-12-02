@@ -14,11 +14,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.application.services.billing import filter_channels_for_user
+from backend.application.services.budget_parser import describe_budget
 from backend.application.services.digest_scheduler import (
     get_user_zone,
     is_in_quiet_hours,
     parse_local_time,
 )
+from backend.application.services.email_links import email_preference_links
 from backend.application.services.matching import MatchingService
 from backend.application.services.notification_service import (
     NotificationChannel,
@@ -130,11 +132,7 @@ class ImmediateAlertService:
                 continue
 
             # 7. Render branded email & text notification
-            app_url = "http://localhost:3000"
-            unsubscribe_url = (
-                f"{app_url}/preferences?action=unsubscribe&user_id={user.id}"
-            )
-            preferences_url = f"{app_url}/preferences?tab=alerts"
+            unsubscribe_url, preferences_url = email_preference_links(str(user.id))
 
             lead_data = {
                 "id": job.id,
@@ -142,11 +140,11 @@ class ImmediateAlertService:
                 "company": job.company,
                 "source_name": job.source_name,
                 "score": match_score,
-                "budget_display": (
-                    f"${job.budget_min:,.0f} - ${job.budget_max:,.0f}"
-                    if job.budget_min and job.budget_max
-                    else "Not specified"
-                ),
+                "budget_display": describe_budget(
+                    job.budget_min,
+                    job.budget_max,
+                    job.enrichment if isinstance(job.enrichment, dict) else {},
+                ) or "Not specified",
                 "why_matched": f"Scored {int(match_score * 100)}% fit against your verified hunt profile",
                 "url": job.url,
             }
@@ -200,7 +198,12 @@ class ImmediateAlertService:
                 priority=NotificationPriority.HIGH,
                 digest=False,
                 destinations=destinations,
-                metadata={"job_id": job.id, "match_score": match_score},
+                html_body=html_body,
+                metadata={
+                    "job_id": job.id,
+                    "match_score": match_score,
+                    "event_type": "immediate_alert",
+                },
             )
 
             outcomes = await persistent.send(envelope, job_id=job.id)

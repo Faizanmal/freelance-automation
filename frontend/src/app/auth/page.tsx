@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useState, useTransition } from "react";
-import { getGitHubAuthUrl, getGoogleAuthUrl, getToken, login, register, setToken, me, type User } from "@/lib/api";
+import { getAuthConfig, getGitHubAuthUrl, getGoogleAuthUrl, getToken, login, register, setToken, me, type User } from "@/lib/api";
 import { AccountSettings } from "@/components/account-settings";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -64,8 +64,14 @@ function AuthPageInner() {
   const [githubPending, setGithubPending] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [loadingSession, setLoadingSession] = useState(() => Boolean(getToken()));
+  const [signupEnabled, setSignupEnabled] = useState(false);
+  const [authConfigLoaded, setAuthConfigLoaded] = useState(false);
 
   useEffect(() => {
+    getAuthConfig()
+      .then((config) => setSignupEnabled(config.signup_enabled === true))
+      .catch(() => setSignupEnabled(false))
+      .finally(() => setAuthConfigLoaded(true));
     if (!getToken()) return;
     me()
       .then((data) => setUser(data))
@@ -171,6 +177,27 @@ function AuthPageInner() {
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-6">
         <AccountSettings user={user} />
+      </div>
+    );
+  }
+
+  if (mode === "register" && (!authConfigLoaded || !signupEnabled)) {
+    return (
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 py-8">
+        <Card className="space-y-3 p-5">
+          <h1 className="text-2xl text-[var(--text)]">Registration is currently closed</h1>
+          <p className="text-sm text-[var(--text-muted)]">
+            {authConfigLoaded
+              ? "New account registration is unavailable right now. Existing members can still sign in."
+              : "Checking account availability…"}
+          </p>
+          {authConfigLoaded ? (
+            <Button type="button" onClick={() => switchMode("login")}>Go to sign in</Button>
+          ) : null}
+        </Card>
+        <Link href="/" className="text-sm text-[var(--text-muted)] hover:text-[var(--accent)]">
+          Back to desk
+        </Link>
       </div>
     );
   }
@@ -299,13 +326,15 @@ function AuthPageInner() {
 
       {!requireTotp ? (
         <div className="flex flex-col items-start gap-4">
-          <button
-            type="button"
-            className="text-sm text-[var(--accent)] hover:underline"
-            onClick={() => switchMode(mode === "login" ? "register" : "login")}
-          >
-            {mode === "login" ? "Need an account? Register" : "Already registered? Sign in"}
-          </button>
+          {mode === "register" || (authConfigLoaded && signupEnabled) ? (
+            <button
+              type="button"
+              className="text-sm text-[var(--accent)] hover:underline"
+              onClick={() => switchMode(mode === "login" ? "register" : "login")}
+            >
+              {mode === "login" ? "Need an account? Register" : "Already registered? Sign in"}
+            </button>
+          ) : null}
 
           {mode === "login" ? (
             <Link href="/auth/forgot-password" className="text-sm text-[var(--text-muted)] hover:text-[var(--accent)]">

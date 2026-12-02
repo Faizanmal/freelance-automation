@@ -37,6 +37,7 @@ vi.mock("@/components/account-settings", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({
+  getAuthConfig: vi.fn(() => Promise.resolve({ signup_enabled: true })),
   getToken: vi.fn(() => null),
   getGitHubAuthUrl: vi.fn(),
   getGoogleAuthUrl: vi.fn(),

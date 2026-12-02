@@ -9,6 +9,7 @@ from backend.application.services.notification_service import (
     NotificationResult,
     NotificationService,
 )
+from sqlalchemy import select
 from database.models.notification import NotificationDelivery, NotificationRecord
 
 
@@ -32,26 +33,58 @@ class PersistentNotificationService:
         )
         group_key = (payload.metadata or {}).get("group_key")
 
-        record = NotificationRecord(
-            public_id=public_id,
-            user_id=payload.user_id,
-            title=payload.title,
-            body=payload.body,
-            channels=[channel.value for channel in payload.channels],
-            priority=payload.priority.value,
-            digest=payload.digest,
-            ai_summary=payload.ai_summary,
-            status="sending",
-            job_id=job_id,
-            metadata_json=payload.metadata or {},
-            is_read=False,
-            event_type=event_type,
-            group_key=group_key,
-        )
-        self.session.add(record)
+        record = None
+        if group_key:
+            existing = await self.session.execute(
+                select(NotificationRecord).where(
+                    NotificationRecord.user_id == payload.user_id,
+                    NotificationRecord.event_type == event_type,
+                    NotificationRecord.group_key == group_key,
+                )
+            )
+            record = existing.scalars().first()
+
+        if record is None:
+            record = NotificationRecord(
+                public_id=public_id,
+                user_id=payload.user_id,
+                title=payload.title,
+                body=payload.body,
+                channels=[channel.value for channel in payload.channels],
+                priority=payload.priority.value,
+                digest=payload.digest,
+                ai_summary=payload.ai_summary,
+                status="sending",
+                job_id=job_id,
+                metadata_json=payload.metadata or {},
+                is_read=False,
+                event_type=event_type,
+                group_key=group_key,
+            )
+            self.session.add(record)
+        else:
+            record.title = payload.title
+            record.body = payload.body
+            record.channels = [channel.value for channel in payload.channels]
+            record.priority = payload.priority.value
+            record.digest = payload.digest
+            record.ai_summary = payload.ai_summary
+            record.status = "sending"
+            record.job_id = job_id
+            record.metadata_json = payload.metadata or {}
         await self.session.flush()
 
-        results = await self.dispatcher.dispatch(payload)
+        try:
+            results = await self.dispatcher.dispatch(payload)
+        except Exception as exc:
+            results = [
+                NotificationResult(
+                    channel=channel,
+                    delivered=False,
+                    error=f"dispatcher_exception:{type(exc).__name__}",
+                )
+                for channel in payload.channels
+            ]
         delivered_count = 0
         failed_count = 0
         for result in results:

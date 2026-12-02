@@ -74,6 +74,12 @@ _GENERIC_REGISTER_DETAIL = (
 REFRESH_COOKIE = "sd_refresh"
 
 
+@router.get("/config")
+async def get_auth_config() -> dict[str, bool]:
+    """Public, non-sensitive auth options used to render signup availability."""
+    return {"signup_enabled": get_settings().public_signup_enabled}
+
+
 def _issue_token_pair(user_id: str) -> Token:
     settings = get_settings()
     access_minutes = getattr(settings, "access_token_expire_minutes", 60 * 24)
@@ -171,11 +177,16 @@ async def register(
     session: Annotated[AsyncSession, Depends(get_db)],
     background_tasks: BackgroundTasks,
 ) -> RegisterResponse:
+    settings = get_settings()
+    if not settings.public_signup_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="New account registration is currently closed.",
+        )
     await auth_rate_limiter.check(
         f"register:{client_ip(request)}", limit=10, window_seconds=3600
     )
     repository = SQLAlchemyUserRepository(session)
-    settings = get_settings()
     existing = await repository.get_by_email(user_create.email)
     if existing:
         # Anti-enumeration: identical outer response; optionally nudge unverified users.
@@ -728,6 +739,7 @@ async def google_auth(
             google_id=google_info["sub"],
             email=google_info["email"],
             full_name=google_info.get("name"),
+            allow_create=get_settings().public_signup_enabled,
         )
     except AccountLinkError as exc:
         raise HTTPException(
@@ -811,6 +823,7 @@ async def github_auth(
             github_id=github_info["sub"],
             email=github_info["email"],
             full_name=github_info.get("name"),
+            allow_create=get_settings().public_signup_enabled,
         )
     except AccountLinkError as exc:
         raise HTTPException(

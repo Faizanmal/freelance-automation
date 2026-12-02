@@ -202,7 +202,9 @@ export default function PricingPage() {
                   >
                     {plan.id === "pro" ? "Pro Subscription" : "Free Plan"}
                   </h2>
-                  <p className="text-2xl font-bold text-[var(--accent)]">{plan.price_label}</p>
+                  <p className="text-2xl font-bold text-[var(--accent)]">
+                    {isPro ? `Planned ${plan.price_label}` : plan.price_label}
+                  </p>
                 </div>
                 <p className="mt-1 text-xs text-[var(--text-muted)]">
                   {isPro
@@ -232,10 +234,10 @@ export default function PricingPage() {
                     ) : (
                       <div className="space-y-2">
                         <p className="text-xs text-[var(--text-muted)]">
-                          Pro checkout opens soon. Start free today — your Hunt Rules and leads stay with you when upgrades unlock.
+                          Pro is not available to purchase yet. This is a planned price, not an active offer. We’ll show the final price and billing terms before checkout opens.
                         </p>
                         <Button disabled variant="outline" className="w-full opacity-70">
-                          Pro coming soon
+                          Pro is not available yet
                         </Button>
                       </div>
                     )

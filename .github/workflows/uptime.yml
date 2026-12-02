@@ -15,8 +15,8 @@ jobs:
           UPTIME_URL: ${{ secrets.UPTIME_URL }}
         run: |
           if [ -z "$UPTIME_URL" ]; then
-            echo "UPTIME_URL secret is not configured; skipping scheduled uptime check." >&2
+            echo "UPTIME_URL secret is not configured; uptime check cannot run." >&2
             echo "Add repository secret UPTIME_URL (public API origin or /health/live URL) to enable monitoring." >&2
-            exit 0
+            exit 1
           fi
           python scripts/uptime_check.py

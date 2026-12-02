@@ -23,11 +23,7 @@ class EmailService:
         headers: dict[str, str] | None = None,
     ) -> bool:
         """Sends transactional email via Resend HTTPS API if available, falling back to SMTP."""
-        app_url = (getattr(settings, "public_app_url", None) or "http://localhost:3000").rstrip("/")
-        default_headers = {
-            "List-Unsubscribe": f"<{app_url}/preferences>",
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        }
+        default_headers: dict[str, str] = {}
         if headers:
             default_headers.update(headers)
 

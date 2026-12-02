@@ -1,45 +1,38 @@
-# Deploy (locked): single VM backend + Vercel frontend
+# Deploy: VPS backend + Vercel frontend
 
-**Locked topology**
+**Reported public topology and repository deployment configuration**
 
 | Piece | Host |
 |-------|------|
 | Frontend | **Vercel** only |
-| API + Celery worker + beat | **One GCP VM** |
-| Postgres + Redis | **Same VM** (Docker Compose) |
-| TLS / reverse proxy | **Caddy** on the VM (`Caddyfile.api`) |
+| API + Celery worker + beat | **VPS** (reported by operator) |
+| Postgres + Redis | **Compose has local services; production placement is unverified** |
+| TLS / reverse proxy | **Caddy** on the VPS (`Caddyfile.api`) |
 
 ```
 User → Vercel (Next.js)
          │  NEXT_PUBLIC_API_URL=https://api.yourdomain.com/api/v1
          ▼
-   GCP VM (e2-medium)
+   VPS (provider and size maintained by operator)
      Caddy → api
      worker + beat
-     Postgres + Redis
+     Postgres + Redis (placement to confirm)
 ```
 
-No Cloud Run, Supabase, or Upstash in this locked path.  
-(Older hybrid notes: `cloudbuild.yaml`, `compose.workers.yml` — optional alternatives only.)
-
-**Sustaining size:** `e2-medium` (2 vCPU / 4 GB) + **50 GB** SSD. Upgrade to `e2-standard-2` (8 GB) if memory pressure.
-
-**Infra ballpark:** ~$30–50/mo (+ SerpAPI).
+Provider, region, host sizing, firewall, backups, and costs are not recorded in this repository. Confirm them against the actual VPS before using provider-specific recovery instructions. Cloud Run, Supabase, and Upstash are not part of the observed deployment path.
 
 ---
 
-## 1. Create the VM (GCP Console)
+## 1. Provision or verify the VPS
 
-1. **Compute Engine → Create instance**
-2. Machine: **e2-medium** (2 vCPU / 4 GB)
-3. Boot disk: **Ubuntu 22.04**, **50 GB SSD**
-4. Firewall: allow **HTTP** and **HTTPS** (and SSH)
-5. Reserve a static external IP; point DNS `api.yourdomain.com` → that IP
-6. SSH in
+1. Record the VPS provider, region, operating system, CPU, memory, and disk capacity.
+2. Restrict SSH to the operator's trusted access path and allow required HTTP/HTTPS traffic.
+3. Point the API DNS name at the VPS and confirm the recovery console and access owner.
+4. Record firewall, backup, restore, and rollback procedures for this provider.
 
 ---
 
-## 2. Install Docker on the VM
+## 2. Install Docker on the VPS
 
 ```bash
 sudo apt-get update
@@ -113,7 +106,7 @@ CADDYFILE=./Caddyfile docker compose --profile frontend up -d --build
 
 1. Import repo → **Root Directory:** `frontend`
 2. Env: `NEXT_PUBLIC_API_URL=https://api.yourdomain.com/api/v1`
-3. Deploy → ensure VM `CORS_ORIGINS` / `PUBLIC_APP_URL` match the Vercel origin
+3. Deploy → ensure VPS `CORS_ORIGINS` / `PUBLIC_APP_URL` match the Vercel origin
 4. Restart API if you changed CORS:  
    `docker compose up -d api`
 
@@ -123,7 +116,7 @@ CADDYFILE=./Caddyfile docker compose --profile frontend up -d --build
 
 | Where | Vars |
 |-------|------|
-| VM `.env` | `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, `PUBLIC_DOMAIN`, `CORS_ORIGINS`, `PUBLIC_APP_URL`, `PUBLIC_API_URL`, SerpAPI, SMTP, Stripe |
+| VPS `.env` | `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, `PUBLIC_DOMAIN`, `CORS_ORIGINS`, `PUBLIC_APP_URL`, `PUBLIC_API_URL`, SerpAPI, SMTP, Stripe |
 | Vercel | `NEXT_PUBLIC_API_URL=https://<api-domain>/api/v1` |
 
 Stripe webhook: `https://api.yourdomain.com/api/v1/billing/webhook`
@@ -133,7 +126,9 @@ Stripe webhook: `https://api.yourdomain.com/api/v1/billing/webhook`
 ## Backups
 
 - `db-backup` service writes dumps under the compose volume; set `S3_BACKUP_BUCKET` (+ AWS keys) for off-box copies.
-- Also enable **GCP disk snapshots** on a schedule.
+- The backup job only publishes a dump after `pg_dump` succeeds and the compressed archive passes `gzip -t`; a failed dump exits nonzero.
+- Configure provider-supported snapshots plus encrypted off-host backups and test restore.
+- Rehearse restore using a recent backup in an isolated database, never over the live database. A local disposable-database rehearsal does not verify production backup retrieval or recovery.
 
 ---
 
@@ -155,7 +150,7 @@ Use this when opening **public Free + Pro** after a pause or first paid launch.
 ### 1. Unpause backend
 
 ```bash
-cd signaldesk   # repo root on the VM
+cd signaldesk   # repo root on the VPS
 docker compose up -d --build
 docker compose ps
 curl -sS https://api.yourdomain.com/api/v1/health/live
@@ -201,7 +196,7 @@ Without SMTP, verify + digests fail closed in production. Without hunter keys, L
 
 ### 6. Uptime
 
-Set GitHub secret `UPTIME_URL` → `https://api.yourdomain.com/api/v1/health/live` so the uptime workflow can alert if the VM sleeps again.
+Set GitHub secret `UPTIME_URL` → `https://api.yourdomain.com/api/v1/health/live`; the workflow fails when it is missing or the endpoint is unhealthy.
 
 ---
 
@@ -210,7 +205,7 @@ Set GitHub secret `UPTIME_URL` → `https://api.yourdomain.com/api/v1/health/liv
 | Symptom | Fix |
 |---------|-----|
 | CORS | `CORS_ORIGINS` exact Vercel origin (no trailing slash) |
-| TLS fail | DNS A record to VM; ports 80/443 open; `PUBLIC_DOMAIN` matches |
+| TLS fail | DNS A record to VPS; ports 80/443 open; `PUBLIC_DOMAIN` matches |
 | Frontend API 404 | `NEXT_PUBLIC_API_URL` ends with `/api/v1` |
-| OOM / killed containers | Resize VM to e2-standard-2 (8 GB) |
+| OOM / killed containers | Check VPS memory and container usage, then resize the host if needed |
 | Celery idle | `worker` + `beat` healthy; Redis up |

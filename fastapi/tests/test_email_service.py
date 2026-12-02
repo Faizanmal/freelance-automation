@@ -78,14 +78,22 @@ class EmailServiceTests(unittest.TestCase):
             patch("backend.application.services.email_service.settings", settings),
             patch("backend.application.services.email_service.httpx.Client", return_value=mock_client),
         ):
-            ok = EmailService._send("lead@example.com", "New Opportunity", "Check this job out")
+            ok = EmailService._send(
+                "lead@example.com",
+                "New Opportunity",
+                "Check this job out",
+                headers={"List-Unsubscribe": "<https://signaldesk.com/unsubscribe>"},
+            )
             self.assertTrue(ok)
 
         mock_client.post.assert_called_once()
         call_kwargs = mock_client.post.call_args.kwargs
         self.assertEqual(call_kwargs["headers"]["Authorization"], "Bearer re_secret_123")
         self.assertEqual(call_kwargs["json"]["to"], ["lead@example.com"])
-        self.assertIn("List-Unsubscribe", call_kwargs["json"]["headers"])
+        self.assertEqual(
+            call_kwargs["json"]["headers"],
+            {"List-Unsubscribe": "<https://signaldesk.com/unsubscribe>"},
+        )
 
     def test_resend_error_falls_back_to_smtp(self) -> None:
         settings = SimpleNamespace(

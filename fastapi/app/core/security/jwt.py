@@ -129,3 +129,32 @@ def decode_email_verification_token(token: str) -> str:
         raise jwt.InvalidTokenError(
             "Invalid or expired email verification token"
         ) from exc
+
+
+def create_email_unsubscribe_token(user_id: str) -> str:
+    """Create a scoped link token for confirming email opt-out without login."""
+    expires = datetime.now(UTC) + timedelta(days=30)
+    payload = {
+        "sub": str(user_id),
+        "exp": expires,
+        "iat": datetime.now(UTC),
+        "scope": "email_unsubscribe",
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_email_unsubscribe_token(token: str) -> str:
+    try:
+        payload = jwt.decode(
+            token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm]
+        )
+        if payload.get("scope") != "email_unsubscribe":
+            raise jwt.InvalidTokenError("Invalid token scope")
+        user_id = payload.get("sub")
+        if not user_id:
+            raise jwt.InvalidTokenError("Missing subject")
+        return str(user_id)
+    except jwt.InvalidTokenError as exc:
+        raise jwt.InvalidTokenError(
+            "Invalid or expired email unsubscribe token"
+        ) from exc

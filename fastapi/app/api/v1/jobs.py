@@ -92,6 +92,7 @@ class JobOut(BaseModel):
     tags: list = Field(default_factory=list)
     budget_min: float | None = None
     budget_max: float | None = None
+    budget_label: str | None = None
     posted_at: str | None = None
     source_count: int | None = 1
     duplicate_confidence: float | None = None
@@ -219,10 +220,17 @@ async def list_jobs(
             break
     jobs = filtered
 
-    items = [
-        JobOut(**(await repo.to_candidate_dict(job))).model_dump(mode="json")
-        for job in jobs
-    ]
+    from backend.application.services.budget_parser import describe_budget
+
+    items = []
+    for job in jobs:
+        candidate = await repo.to_candidate_dict(job)
+        candidate["budget_label"] = describe_budget(
+            candidate.get("budget_min"),
+            candidate.get("budget_max"),
+            candidate.get("enrichment"),
+        )
+        items.append(JobOut(**candidate).model_dump(mode="json"))
     next_cursor = items[-1]["id"] if items else None
     result = {
         "total": total,

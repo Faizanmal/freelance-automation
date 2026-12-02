@@ -53,7 +53,7 @@ test("hides Activate Pro (dev) when billing unavailable in production-like mode"
   render(<PricingPage />);
 
   await waitFor(() => {
-    expect(screen.getByText(/pro checkout opens soon/i)).toBeInTheDocument();
+    expect(screen.getByText(/pro is not available to purchase yet/i)).toBeInTheDocument();
   });
   expect(screen.queryByRole("button", { name: /activate pro \(dev\)/i })).not.toBeInTheDocument();
   expect(
