@@ -146,11 +146,10 @@ async def lifespan(app: FastAPI):
     stop_event = asyncio.Event()
     scheduler_task: asyncio.Task | None = None
 
-    if settings.scrape_on_startup:
-        asyncio.create_task(_run_scrape_cycle("startup"))
-
     if settings.scrape_interval_minutes > 0:
         scheduler_task = asyncio.create_task(_scheduler_loop(stop_event))
+    elif settings.scrape_on_startup:
+        scheduler_task = asyncio.create_task(_run_scrape_cycle("startup"))
 
     yield
 
@@ -227,9 +226,13 @@ def create_app() -> FastAPI:
         expose_headers=["X-Request-Id"],
     )
 
+    # FastAPI initializes included routes lazily while matching the first request.
+    # Keep public probes and simple reads ahead of unrelated application routers.
+    for public_router in (health.router, billing.router, finance.router):
+        app.include_router(public_router, prefix="/api/v1")
+        app.include_router(public_router)
+
     app.include_router(auth.router, prefix="/api/v1")
-    app.include_router(billing.router, prefix="/api/v1")
-    app.include_router(health.router, prefix="/api/v1")
     app.include_router(integrations.router, prefix="/api/v1")
     app.include_router(jobs.router, prefix="/api/v1")
     app.include_router(notifications.router, prefix="/api/v1")
@@ -244,14 +247,11 @@ def create_app() -> FastAPI:
     app.include_router(feedback.router, prefix="/api/v1")
     app.include_router(telemetry.router, prefix="/api/v1")
     app.include_router(trust.router, prefix="/api/v1")
-    app.include_router(finance.router, prefix="/api/v1")
     app.include_router(network.router, prefix="/api/v1")
     app.include_router(projects.router, prefix="/api/v1")
     app.include_router(matching.router, prefix="/api/v1")
 
     app.include_router(auth.router)
-    app.include_router(billing.router)
-    app.include_router(health.router)
     app.include_router(integrations.router)
     app.include_router(jobs.router)
     app.include_router(notifications.router)
@@ -266,7 +266,6 @@ def create_app() -> FastAPI:
     app.include_router(feedback.router)
     app.include_router(telemetry.router)
     app.include_router(trust.router)
-    app.include_router(finance.router)
     app.include_router(matching.router)
 
     @app.get("/")

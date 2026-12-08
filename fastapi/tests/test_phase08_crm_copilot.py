@@ -14,13 +14,21 @@ from backend.application.services.copilot import (
 )
 from backend.application.services.pipeline import (
     PipelineService,
+    serialize_lead,
     stage_for_status,
     status_for_stage,
 )
 from database.models.crm import PIPELINE_STAGES, STATUS_TO_STAGE
+from database.models.job import JobRecord
+from database.models.lead_action import UserLeadAction
 
 
 class StageMappingTests(unittest.TestCase):
+    def test_serializes_the_stored_posting_date(self) -> None:
+        action = UserLeadAction(user_id="u1", job_id=1, status="save")
+        job = JobRecord(id=1, posted_at="2026-12-07T10:00:00+00:00")
+        self.assertEqual(serialize_lead(action, job)["job"]["posted_at"], job.posted_at)
+
     def test_legacy_status_maps_to_stages(self) -> None:
         self.assertEqual(stage_for_status("save"), "saved")
         self.assertEqual(stage_for_status("skip"), "archived")

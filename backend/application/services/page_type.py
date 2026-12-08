@@ -348,6 +348,30 @@ PORTFOLIO_RE = re.compile(
     re.IGNORECASE,
 )
 
+HIRING_THREAD_TITLE_RE = re.compile(
+    r"^ask\s+hn\s*:\s*(?:freelancer\s*\?\s*seeking\s+(?:a\s+)?freelancer\b|"
+    r"who(?:\s+is|['’]s)\s+(?:hiring|looking\s+for\s+work)\b)",
+    re.IGNORECASE,
+)
+SERVICE_TITLE_RE = re.compile(
+    r"^(?:hire\s+(?:[\w.+#-]+\s+){0,6}(?:developers|engineers|consultants)\b|"
+    r"software\s+consultants\s*(?:[|–—]|$))",
+    re.IGNORECASE,
+)
+SEARCH_INDEX_TITLE_RE = re.compile(
+    r"^(?:job\s+finder\s*(?:[|–—]|$)|search\s+(?:[\w,&/-]+\s+){1,9}jobs\b)",
+    re.IGNORECASE,
+)
+HN_HIRING_INTENT_RE = re.compile(
+    r"\b(?:seeking\s+(?:a\s+)?freelancer|looking\s+for|now\s+hiring|"
+    r"we(?:\s+are|['’]re)\s+hiring|apply\s+(?:now|at|via))\b",
+    re.IGNORECASE,
+)
+EDITORIAL_TITLE_RE = re.compile(
+    r":\s*(?:the\s+)?best\s+(?:\w+\s+){0,4}frameworks?\b",
+    re.IGNORECASE,
+)
+
 TENDER_RE = re.compile(
     r"(?:"
     r"\be-?tenders?\b"
@@ -430,6 +454,7 @@ def classify_page_type(
     host, path = _host_path(url)
     blob = f"{title or ''} {description or ''} {company or ''}"
     url_lower = (url or "").lower()
+    listing_title = (title or "").strip()
 
     if host and any(host == s.lstrip(".") or host.endswith(s) for s in FREE_HOST_SUFFIXES):
         return PAGE_TYPE_SPAM_HOST
@@ -441,6 +466,16 @@ def classify_page_type(
     if TENDER_RE.search(blob):
         return PAGE_TYPE_LISTICLE
 
+    if HIRING_THREAD_TITLE_RE.search(listing_title) or SEARCH_INDEX_TITLE_RE.search(
+        listing_title
+    ):
+        return PAGE_TYPE_BOARD_INDEX
+    if not SINGLE_POSTING_PATH_RE.search(path):
+        if SERVICE_TITLE_RE.search(listing_title):
+            return PAGE_TYPE_PORTFOLIO
+        if EDITORIAL_TITLE_RE.search(listing_title):
+            return PAGE_TYPE_LISTICLE
+
     # Listicle/directory hosts never yield a single contract opportunity.
     if any(host == h or host.endswith(f".{h}") for h in ALWAYS_NOISE_HOSTS):
         return PAGE_TYPE_LISTICLE
@@ -448,10 +483,18 @@ def classify_page_type(
     # Board aggregators: keep deep single-job URLs; drop index/search hubs.
     # Require a numeric or long opaque id so /jobs/python stays a hub.
     if any(host == h or host.endswith(f".{h}") for h in BOARD_AGGREGATOR_HOSTS):
-        deep = bool(SINGLE_POSTING_PATH_RE.search(path)) and bool(
+        deep_posting = bool(SINGLE_POSTING_PATH_RE.search(path)) and bool(
             re.search(r"(?:\d{3,}|[a-f0-9]{8,})", path, re.IGNORECASE)
         )
-        if not deep:
+        # The HN adapter links individual hiring comments by query-string ID.
+        hn_contract_item = (
+            host == "news.ycombinator.com"
+            and path == "/item"
+            and re.search(r"[?&]id=[1-9]\d*(?:[&#]|$)", url_lower)
+            and CONTRACT_SIGNAL_RE.search(blob)
+            and (blob.count("|") >= 2 or HN_HIRING_INTENT_RE.search(blob))
+        )
+        if not deep_posting and not hn_contract_item:
             return PAGE_TYPE_BOARD_INDEX
 
     # Corporate careers search portals (GM search-careers, *.pinpointhq, etc.).

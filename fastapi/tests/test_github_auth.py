@@ -100,6 +100,7 @@ class GitHubAuthTests(unittest.IsolatedAsyncioTestCase):
         repo.create = AsyncMock(return_value=created)
 
         settings = SimpleNamespace(
+            public_signup_enabled=True,
             access_token_expire_minutes=60,
             jwt_secret_key="dev-secret-key-32-chars-long-test-1234",
             jwt_algorithm="HS256",
@@ -114,6 +115,13 @@ class GitHubAuthTests(unittest.IsolatedAsyncioTestCase):
             patch("app.core.security.jwt.get_settings", return_value=settings),
         ):
             payload = GitHubAuthRequest(code="gh-code-123", state="gh-state-123")
+            settings.public_signup_enabled = False
+            with self.assertRaises(HTTPException) as closed:
+                await github_auth(MagicMock(), MagicMock(), payload, session)
+            self.assertIn("registration is currently closed", closed.exception.detail)
+            repo.create.assert_not_awaited()
+
+            settings.public_signup_enabled = True
             token_resp = await github_auth(
                 request=MagicMock(),
                 response=MagicMock(),
@@ -149,6 +157,7 @@ class GitHubAuthTests(unittest.IsolatedAsyncioTestCase):
         repo.update = AsyncMock(return_value=existing_user)
 
         settings = SimpleNamespace(
+            public_signup_enabled=False,
             access_token_expire_minutes=60,
             refresh_token_expire_minutes=60 * 24 * 14,
             jwt_secret_key="dev-secret-key-32-chars-long-test-1234",
@@ -197,6 +206,7 @@ class GitHubAuthTests(unittest.IsolatedAsyncioTestCase):
         }
 
         settings = SimpleNamespace(
+            public_signup_enabled=False,
             access_token_expire_minutes=60,
             jwt_secret_key="dev-secret-key-32-chars-long-test-1234",
             jwt_algorithm="HS256",

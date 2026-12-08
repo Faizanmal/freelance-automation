@@ -1,3 +1,6 @@
+-- LEGACY REFERENCE ONLY. This file is not the deployment schema and may lag the app.
+-- The authoritative schema is database/models plus database/migrations/versions.
+-- Use Alembic to create or upgrade databases; do not apply this file to a live database.
 -- PostgreSQL schema for the Freelance Intelligence Platform
 -- Requires: CREATE EXTENSION IF NOT EXISTS pgcrypto;
 

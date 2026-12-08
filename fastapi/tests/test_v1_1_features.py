@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from fastapi import HTTPException
 
-from app.api.v1.jobs import get_seo_skill_directory, list_seo_directory
+from app.api.v1.jobs import get_seo_skill_directory, list_jobs, list_seo_directory
 from app.api.v1.preferences import get_pipeline_stats
 from backend.application.services.proposal_draft import ProposalDraftService
 
@@ -92,10 +92,11 @@ class V11BackendFeatureTests(unittest.IsolatedAsyncioTestCase):
         # won uses bid_amount 5500.0
         self.assertEqual(stats["won_value"], 5500.0)
 
-    async def test_seo_directory_and_skill_filtering(self) -> None:
+    async def test_public_feeds_and_skill_directory_exclude_stored_noise(self) -> None:
         fake_job = SimpleNamespace(
             id=101,
             title="FastAPI + Python Backend Contractor",
+            url="https://example.com/jobs/python-backend-contractor",
             description="Contract role building Python FastAPI microservices.",
             company="Stealth AI",
             location="Remote",
@@ -107,12 +108,24 @@ class V11BackendFeatureTests(unittest.IsolatedAsyncioTestCase):
             is_expired=False,
         )
         mock_repo = MagicMock()
-        mock_repo.count_jobs = AsyncMock(return_value=1)
-        mock_repo.list_recent = AsyncMock(return_value=[fake_job])
+        noisy_job = SimpleNamespace(**{
+            **vars(fake_job),
+            "id": 102,
+            "title": "Ask HN: Freelancer? Seeking freelancer? (June 2026) | Hacker News",
+            "url": "https://hn.aimaker.dev/item/48358236",
+            "enrichment": {"page_type": "job_post", "skills": ["python", "fastapi"]},
+        })
+        mock_repo.list_recent = AsyncMock(return_value=[noisy_job, fake_job])
+        mock_repo.list_jobs = AsyncMock(return_value=[noisy_job, fake_job])
+        mock_repo.count_jobs = AsyncMock(return_value=2)
         mock_repo.to_candidate_dict = AsyncMock(
             return_value={
                 "id": 101,
+                "source_id": "101",
+                "canonical_id": "candidate-101",
                 "title": fake_job.title,
+                "description": fake_job.description,
+                "url": fake_job.url,
                 "company": fake_job.company,
                 "location": fake_job.location,
                 "source_name": fake_job.source_name,
@@ -127,17 +140,25 @@ class V11BackendFeatureTests(unittest.IsolatedAsyncioTestCase):
             }
         )
 
-        with patch("app.api.v1.jobs.SQLAlchemyJobRepository", return_value=mock_repo):
+        with (
+            patch("app.api.v1.jobs.SQLAlchemyJobRepository", return_value=mock_repo),
+            patch("app.api.v1.jobs.get_redis", new=AsyncMock(return_value=None)),
+        ):
+            feed_res = await list_jobs(session=AsyncMock(), limit=10, offset=0, cursor=None, include_expired=False)
+            self.assertEqual([item["id"] for item in feed_res["items"]], [101])
+
             index_res = await list_seo_directory(session=AsyncMock())
             self.assertEqual(index_res["total_active"], 1)
             python_cat = next(c for c in index_res["categories"] if c["slug"] == "python")
             self.assertEqual(python_cat["job_count"], 1)
+            self.assertEqual(len(index_res["recent"]), 1)
             self.assertEqual(index_res["recent"][0]["company_masked"], "St••• (S*)")
 
             skill_res = await get_seo_skill_directory("fastapi", session=AsyncMock(), limit=10)
             self.assertEqual(skill_res["slug"], "fastapi")
             self.assertEqual(skill_res["total_matched"], 1)
             self.assertEqual(len(skill_res["items"]), 1)
+            self.assertEqual(mock_repo.to_candidate_dict.await_args_list, [call(fake_job)] * 3)
 
             with self.assertRaises(HTTPException) as ctx:
                 await get_seo_skill_directory("../invalid_slug!", session=AsyncMock(), limit=10)

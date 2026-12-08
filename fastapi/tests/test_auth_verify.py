@@ -35,6 +35,22 @@ def _user(**overrides: object) -> SimpleNamespace:
 
 
 class AuthVerifyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_register_rejects_new_accounts_when_signup_is_closed(self) -> None:
+        session = AsyncMock()
+        with patch(
+            "app.api.v1.auth.get_settings",
+            return_value=SimpleNamespace(public_signup_enabled=False),
+        ), self.assertRaises(HTTPException) as exc:
+            await register(
+                request=MagicMock(),
+                user_create=UserCreate(email="new@example.com", password="password123"),
+                session=session,
+                background_tasks=MagicMock(),
+            )
+
+        self.assertEqual(exc.exception.status_code, 403)
+        self.assertEqual(session.mock_calls, [])
+
     async def test_register_auto_verifies_when_smtp_missing_and_debug(self) -> None:
         created = _user()
         session = AsyncMock()

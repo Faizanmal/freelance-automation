@@ -24,7 +24,7 @@ def _run_async(coro):
 import json
 import logging
 import uuid
-from datetime import UTC
+from datetime import UTC, datetime, timedelta
 
 from celery import Task
 
@@ -507,6 +507,31 @@ async def _sweep_stale_jobs_async(max_stale_days: int = 45, limit: int = 200) ->
         return await service.sweep_stale_jobs(
             max_stale_days=max_stale_days, limit=limit
         )
+
+
+async def _purge_expired_product_events() -> int:
+    from sqlalchemy import delete
+
+    from config.settings import get_settings
+    from database.core.session import get_session
+    from database.models.product_event import ProductEvent
+
+    retention_days = get_settings().product_event_retention_days
+    if retention_days == 0:
+        return 0
+
+    cutoff = datetime.now(UTC) - timedelta(days=retention_days)
+    async with get_session() as session:
+        result = await session.execute(
+            delete(ProductEvent).where(ProductEvent.received_at < cutoff)
+        )
+        await session.commit()
+        return result.rowcount
+
+
+@celery_app.task(name="tasks.purge_expired_product_events")
+def purge_expired_product_events_task() -> dict[str, int]:
+    return {"purged": _run_async(_purge_expired_product_events())}
 
 
 @celery_app.task(

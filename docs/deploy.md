@@ -86,6 +86,10 @@ docker compose up -d --build
 
 Services: `caddy`, `db`, `redis`, `api`, `worker`, `beat`, `db-backup`, `adminer` (localhost only).
 
+The API runs discovery hunts using `SCRAPE_INTERVAL_MINUTES` and `SCRAPE_SOURCES`.
+For startup-only hunts, set `SCRAPE_INTERVAL_MINUTES=0` and `SCRAPE_ON_STARTUP=true`.
+Celery beat schedules digests, notification retries, stale-listing cleanup, and worker maintenance.
+
 Check:
 
 ```bash

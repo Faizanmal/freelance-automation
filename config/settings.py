@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     )
     # Compose production defaults this off; open only after the release gate passes.
     public_signup_enabled: bool = Field(True, alias="PUBLIC_SIGNUP_ENABLED")
+    product_event_retention_days: int = Field(0, ge=0, alias="PRODUCT_EVENT_RETENTION_DAYS")
 
     cors_origins: str = Field(
         "http://localhost:3000,http://127.0.0.1:3000,https://freelance-automation-xi.vercel.app", alias="CORS_ORIGINS"

@@ -61,7 +61,15 @@ def _resolve_model(model: str) -> str:
 def _retry_after_seconds(exc: BaseException, *, default: float = 2.0) -> float:
     """Parse provider 429 retry hints; cap so scrapes don't stall."""
     text = str(exc)
-    match = re.search(r"try again in\s+([\d.]+)\s*(ms|s)?", text, re.IGNORECASE)
+    compound = re.search(
+        r"try again in\s+(\d+)m(?:(\d+(?:\.\d+)?)s?)?\b",
+        text,
+        re.IGNORECASE,
+    )
+    if compound:
+        seconds = int(compound.group(1)) * 60 + float(compound.group(2) or 0)
+        return max(0.25, min(seconds, 6.0))
+    match = re.search(r"try again in\s+(\d+(?:\.\d+)?)\s*(ms|s)?", text, re.IGNORECASE)
     if match:
         value = float(match.group(1))
         unit = (match.group(2) or "s").lower()
@@ -84,6 +92,10 @@ def _is_rate_limited(exc: BaseException) -> bool:
     return "429" in str(exc) or "rate limit" in str(exc).lower()
 
 
+def _is_daily_token_limit(exc: BaseException) -> bool:
+    return "tokens per day" in str(exc).lower()
+
+
 async def chat_completion(
     *,
     system: str,
@@ -94,7 +106,7 @@ async def chat_completion(
 ) -> LLMResult:
     """Try providers in FALLBACK_ORDER; skip those without an API key.
 
-    On 429, retry the same provider once after a short wait, then fall through.
+    Retry transient rate limits once. Skip providers whose daily quota is exhausted.
     """
     settings = get_settings()
     errors: list[str] = []
@@ -131,7 +143,15 @@ async def chat_completion(
                 RuntimeError,
                 OSError,
             ) as exc:
-                if _is_rate_limited(exc) and attempt == 0:
+                rate_limited = _is_rate_limited(exc)
+                if rate_limited and _is_daily_token_limit(exc):
+                    logger.warning(
+                        "LLM provider %s exhausted its daily token quota; falling back",
+                        name,
+                    )
+                    errors.append(f"{name}: daily token quota exhausted")
+                    break
+                if rate_limited and attempt == 0:
                     wait = _retry_after_seconds(exc)
                     logger.warning(
                         "LLM provider %s rate-limited; retrying in %.2fs", name, wait
@@ -282,7 +302,7 @@ async def _call_openai_compatible(
             json=payload,
         )
         # Some OpenAI-compatible APIs reject response_format; retry without it.
-        if response.status_code >= 400 and json_mode:
+        if json_mode and response.status_code in {400, 422}:
             payload.pop("response_format", None)
             response = await client.post(
                 f"{base_url.rstrip('/')}/chat/completions",

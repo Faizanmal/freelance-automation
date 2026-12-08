@@ -141,8 +141,8 @@ export default function FreelanceJobsDirectoryPage() {
           </div>
           <span className="shrink-0 text-xs font-medium text-[var(--text-muted)]">
             {pending && data == null
-              ? "Counting indexed opportunities…"
-              : `${data?.total_active ?? 0} unique opportunities indexed`}
+              ? "Counting recent opportunities…"
+              : `${data?.total_active ?? 0} recent opportunities in this directory`}
           </span>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

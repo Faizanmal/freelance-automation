@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.application.services.audit import record_audit
+from backend.application.services.billing import destinations_from_preferences
 from backend.application.services.email_service import EmailService
 from backend.application.services.user_service import UserService
 from backend.infrastructure.repositories.user_repository import SQLAlchemyUserRepository
@@ -22,6 +23,7 @@ from database.models.audit import AuditEvent, UserConsent
 from database.models.lead_action import UserLeadAction
 from database.models.notification import NotificationRecord
 from database.models.preference import UserPreferences
+from database.models.product_event import ProductEvent
 from database.models.user import User
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
@@ -139,7 +141,7 @@ async def export_current_user_data(
             "timezone": pref.timezone,
             "digest_days": pref.digest_days,
             "digest_time_local": pref.digest_time_local,
-            "destinations": pref.destinations,
+            "destinations": destinations_from_preferences(pref),
         }
 
     actions_res = await session.execute(
@@ -201,6 +203,21 @@ async def export_current_user_data(
     except Exception:
         consents = []
 
+    product_events = await session.scalars(
+        select(ProductEvent)
+        .where(ProductEvent.user_id == current_user.id)
+        .order_by(ProductEvent.occurred_at, ProductEvent.id)
+    )
+    product_events_data = [
+        {
+            "event_name": event.event_name,
+            "environment": event.environment,
+            "occurred_at": event.occurred_at.isoformat(),
+            "received_at": event.received_at.isoformat(),
+            "surface": event.properties.get("surface"),
+        }
+        for event in product_events
+    ]
     await session.commit()
     return {
         "exported_at": datetime.now(UTC).isoformat(),
@@ -210,9 +227,11 @@ async def export_current_user_data(
         "applications": applications,
         "notifications": notifications,
         "consents": consents,
+        "product_events": product_events_data,
         "retention_note": (
             "Operational logs rotate on a routine schedule. Account deletion removes "
-            "profile, preferences, lead actions, and applications. Legal holds may delay purge."
+            "profile, preferences, lead actions, applications, consent records, and product events. "
+            "Legal holds may delay purge."
         ),
     }
 

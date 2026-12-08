@@ -22,10 +22,12 @@ from backend.application.services.duplicate_detection import (
     JobCandidate,
 )
 from backend.application.services.job_ingestion import JobIngestionService
+from backend.application.services.page_type import classify_page_type, is_non_opportunity_noise
 from backend.application.services.proposal_draft import ProposalDraftService
 from backend.application.services.scrape_service import ScrapeService
 from backend.infrastructure.repositories.job_repository import SQLAlchemyJobRepository
 from database.core.session import get_db
+from database.models.job import JobRecord
 from database.models.preference import UserPreferences
 from database.models.user import User
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -33,6 +35,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 duplicate_service = DuplicateDetectionService()
 logger = get_logger(__name__)
+
+
+def _is_listing_noise(job: JobRecord) -> bool:
+    enrichment = getattr(job, "enrichment", None)
+    return is_non_opportunity_noise(
+        job.title,
+        job.description,
+        job.url,
+        job.company,
+        enrichment=enrichment if isinstance(enrichment, dict) else None,
+    )
 
 
 class JobIngestionRequest(BaseModel):
@@ -143,7 +156,7 @@ async def list_jobs(
         except Exception:
             cache_epoch = "0"
     cache_key = (
-        f"jobs_cache:v5:{cache_epoch}:{limit}:{offset}:{cursor or 0}:"
+        f"jobs_cache:v6:{cache_epoch}:{limit}:{offset}:{cursor or 0}:"
         f"{source or 'all'}:{search or 'none'}:{int(include_expired)}"
     )
 
@@ -183,28 +196,16 @@ async def list_jobs(
             source=source, search=search, include_expired=include_expired
         )
 
-    from backend.application.services.page_type import (
-        classify_page_type,
-        is_non_opportunity_noise,
-    )
-
     filtered: list = []
     for job in jobs:
-        enrichment = getattr(job, "enrichment", None)
-        enrichment_dict = enrichment if isinstance(enrichment, dict) else None
-        if is_non_opportunity_noise(
-            job.title,
-            job.description,
-            job.url,
-            job.company,
-            enrichment=enrichment_dict,
-        ):
+        if _is_listing_noise(job):
+            enrichment = getattr(job, "enrichment", None)
             page_type = classify_page_type(
                 job.title,
                 job.description,
                 job.url,
                 job.company,
-                enrichment=enrichment_dict,
+                enrichment=enrichment if isinstance(enrichment, dict) else None,
             )
             import logging
 
@@ -377,9 +378,8 @@ async def list_seo_directory(
 ) -> dict[str, Any]:
     """Public programmatic SEO directory index with per-skill counts and recent teasers."""
     repo = SQLAlchemyJobRepository(session)
-    total_active = await repo.count_jobs()
     jobs = await repo.list_recent(limit=250)
-    active_jobs = [j for j in jobs if not getattr(j, "is_expired", False)]
+    active_jobs = [j for j in jobs if not j.is_expired and not _is_listing_noise(j)]
 
     haystacks = [(j, _job_haystack(j)) for j in active_jobs]
     categories: list[dict[str, Any]] = []
@@ -402,7 +402,7 @@ async def list_seo_directory(
         recent_teasers.append(_to_public_teaser(c_dict))
 
     return {
-        "total_active": total_active,
+        "total_active": len(active_jobs),
         "categories": categories,
         "recent": recent_teasers,
     }
@@ -433,7 +433,7 @@ async def get_seo_skill_directory(
 
     repo = SQLAlchemyJobRepository(session)
     jobs = await repo.list_recent(limit=300)
-    active_jobs = [j for j in jobs if not getattr(j, "is_expired", False)]
+    active_jobs = [j for j in jobs if not j.is_expired and not _is_listing_noise(j)]
     kws = tuple(k.lower() for k in meta["keywords"])
 
     matched_jobs = [j for j in active_jobs if _matches_keywords(_job_haystack(j), kws)]

@@ -14,6 +14,7 @@ x-api-environment: &api-environment
   MARKETPLACE_STATUS: ${MARKETPLACE_STATUS:-private_preview}
   JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
   PUBLIC_SIGNUP_ENABLED: ${PUBLIC_SIGNUP_ENABLED:-false}
+  PRODUCT_EVENT_RETENTION_DAYS: ${PRODUCT_EVENT_RETENTION_DAYS:-0}
   CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS}
   SCRAPE_ON_STARTUP: ${SCRAPE_ON_STARTUP:-true}
   SCRAPE_INTERVAL_MINUTES: ${SCRAPE_INTERVAL_MINUTES:-15}
@@ -214,6 +215,7 @@ services:
     command: celery -A workers.app.celery_app beat --loglevel=info
     environment:
       <<: *api-environment
+      CELERY_SCRAPE_ENABLED: "false" # The API owns scheduled hunts in this stack.
     logging:
       driver: "json-file"
       options:

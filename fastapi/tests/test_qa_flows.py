@@ -61,6 +61,7 @@ class QAFlowsTests(unittest.IsolatedAsyncioTestCase):
         service = MagicMock()
         service.create_user = AsyncMock(return_value=user)
         settings = SimpleNamespace(
+            public_signup_enabled=True,
             is_production=True,
             debug=False,
             allow_dev_auth_helpers=False,

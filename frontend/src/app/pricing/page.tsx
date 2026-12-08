@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useIsAuthenticated } from "@/lib/auth-state";
 import {
   activateDevPro,
+  getAuthConfig,
   getBillingUsage,
   getProviderEligibility,
   getToken,
@@ -28,6 +29,7 @@ export default function PricingPage() {
   const authed = useIsAuthenticated();
   const [plans, setPlans] = useState<BillingPlan[]>([]);
   const [stripeEnabled, setStripeEnabled] = useState(false);
+  const [signupEnabled, setSignupEnabled] = useState(false);
   const [devActivateAllowed, setDevActivateAllowed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -39,6 +41,10 @@ export default function PricingPage() {
 
   useEffect(() => {
     const token = getToken();
+
+    getAuthConfig()
+      .then(({ signup_enabled }) => setSignupEnabled(signup_enabled))
+      .catch(() => setSignupEnabled(false));
 
     startTransition(async () => {
       try {
@@ -243,10 +249,10 @@ export default function PricingPage() {
                     )
                   ) : (
                     <Link
-                      href={authed ? "/preferences" : "/auth?mode=register"}
+                      href={authed ? "/preferences" : signupEnabled ? "/auth?mode=register" : "/leads"}
                       className="inline-flex h-10 w-full items-center justify-center rounded-[var(--radius)] border border-[var(--border)] px-5 text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)]"
                     >
-                      {authed ? "Current Plan (Free)" : "Get Started Free"}
+                      {authed ? "Current Plan (Free)" : signupEnabled ? "Get Started Free" : "Try the guided demo"}
                     </Link>
                   )}
                 </div>

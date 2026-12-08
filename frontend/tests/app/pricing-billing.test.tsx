@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({
+  getAuthConfig: vi.fn(),
   getToken: vi.fn(() => null),
   listBillingPlans: vi.fn(),
   startCheckout: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock("@/lib/api", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(api.getAuthConfig).mockResolvedValue({ signup_enabled: false });
 });
 
 test("hides Activate Pro (dev) when billing unavailable in production-like mode", async () => {
@@ -56,12 +58,12 @@ test("hides Activate Pro (dev) when billing unavailable in production-like mode"
     expect(screen.getByText(/pro is not available to purchase yet/i)).toBeInTheDocument();
   });
   expect(screen.queryByRole("button", { name: /activate pro \(dev\)/i })).not.toBeInTheDocument();
-  expect(
-    screen.getAllByRole("link", { name: /(get )?start(ed)? free/i }).length,
-  ).toBeGreaterThanOrEqual(1);
+  expect(screen.getByRole("link", { name: "Try the guided demo" })).toHaveAttribute("href", "/leads");
+  expect(screen.queryByRole("link", { name: "Get Started Free" })).not.toBeInTheDocument();
 });
 
 test("shows Activate Pro (dev) when dev activate is allowed", async () => {
+  vi.mocked(api.getAuthConfig).mockResolvedValue({ signup_enabled: true });
   vi.mocked(api.listBillingPlans).mockResolvedValue({
     stripe_enabled: false,
     dev_activate_allowed: true,
@@ -96,4 +98,5 @@ test("shows Activate Pro (dev) when dev activate is allowed", async () => {
       screen.getByRole("button", { name: /activate pro \((local sandbox|dev)\)/i }),
     ).toBeInTheDocument();
   });
+  expect(screen.getByRole("link", { name: "Get Started Free" })).toHaveAttribute("href", "/auth?mode=register");
 });

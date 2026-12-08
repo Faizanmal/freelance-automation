@@ -11,6 +11,7 @@ from backend.application.services.page_type import (
     PAGE_TYPE_JOB_POST,
     PAGE_TYPE_LISTICLE,
     PAGE_TYPE_NON_DEV,
+    PAGE_TYPE_PORTFOLIO,
     PAGE_TYPE_SPAM_HOST,
     classify_page_type,
     is_non_opportunity_noise,
@@ -56,6 +57,35 @@ def test_rejects_named_boards_and_aggregators():
     for title, url in samples:
         assert classify_page_type(title, url=url) == PAGE_TYPE_BOARD_INDEX
         assert is_non_opportunity_noise(title, url=url)
+
+
+def test_rechecks_live_noise_even_when_already_classified_as_a_job_post():
+    cases = [
+        ("Hire React Native Developers | $35/hr | 48h | Meduzzen", "https://meduzzen.com/hire/react-native-developers", PAGE_TYPE_PORTFOLIO),
+        ("Hire Python Developers for Scalable Software Solutions", "https://example.com/hire-python-developers", PAGE_TYPE_PORTFOLIO),
+        ("Software Consultants | TV App & OTT Engineering Experts", "https://noriginmedia.com/software-consultants", PAGE_TYPE_PORTFOLIO),
+        ("Ask HN: Freelancer? Seeking freelancer? (June 2026) | Hacker News", "https://hn.aimaker.dev/item/48358236", PAGE_TYPE_BOARD_INDEX),
+        ("Job Finder | Jobs | CareerOneStop", "https://www.careeronestop.org/Toolkit/Jobs/find-jobs.aspx", PAGE_TYPE_BOARD_INDEX),
+        ("Python Backend Developer Freelance: Best Framework in 2026", "https://usmannadeem.com/python-backend-developer-freelance", PAGE_TYPE_LISTICLE),
+    ]
+    for title, url, page_type in cases:
+        assert classify_page_type(title, url=url, enrichment={"page_type": "job_post"}) == page_type
+    assert classify_page_type(
+        "Ask HN: Who's hiring? (December 2026)",
+        "Post freelance and contract openings here.",
+        url="https://news.ycombinator.com/item?id=48358236",
+    ) == PAGE_TYPE_BOARD_INDEX
+
+
+def test_keeps_individual_hiring_posts_near_live_noise_patterns():
+    assert classify_page_type(
+        "Acme | Seeking Freelancer | Python contractor",
+        url="https://news.ycombinator.com/item?id=48358237",
+    ) == PAGE_TYPE_JOB_POST
+    assert classify_page_type(
+        "Hire React Native Developers for a six-month contract",
+        url="https://example.com/jobs/react-native-developers-12345",
+    ) == PAGE_TYPE_JOB_POST
 
 
 def test_rejects_thin_recruiter_and_aggregator_hosts():

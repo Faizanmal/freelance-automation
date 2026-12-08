@@ -101,6 +101,7 @@ class GoogleAuthTests(unittest.IsolatedAsyncioTestCase):
         repo.create = AsyncMock(return_value=created)
 
         settings = SimpleNamespace(
+            public_signup_enabled=True,
             access_token_expire_minutes=60,
             jwt_secret_key="dev-secret-key-32-chars-long-test-1234",
             jwt_algorithm="HS256",
@@ -115,6 +116,13 @@ class GoogleAuthTests(unittest.IsolatedAsyncioTestCase):
             patch("app.core.security.jwt.get_settings", return_value=settings),
         ):
             payload = GoogleAuthRequest(id_token="valid-id-token")
+            settings.public_signup_enabled = False
+            with self.assertRaises(HTTPException) as closed:
+                await google_auth(MagicMock(), MagicMock(), payload, session)
+            self.assertIn("registration is currently closed", closed.exception.detail)
+            repo.create.assert_not_awaited()
+
+            settings.public_signup_enabled = True
             token_resp = await google_auth(
                 request=MagicMock(),
                 response=MagicMock(),
@@ -153,6 +161,7 @@ class GoogleAuthTests(unittest.IsolatedAsyncioTestCase):
         repo.update = AsyncMock(return_value=existing_user)
 
         settings = SimpleNamespace(
+            public_signup_enabled=False,
             access_token_expire_minutes=60,
             refresh_token_expire_minutes=60 * 24 * 14,
             jwt_secret_key="dev-secret-key-32-chars-long-test-1234",
@@ -205,6 +214,7 @@ class GoogleAuthTests(unittest.IsolatedAsyncioTestCase):
         repo.update = AsyncMock(return_value=existing_user)
 
         settings = SimpleNamespace(
+            public_signup_enabled=False,
             access_token_expire_minutes=60,
             refresh_token_expire_minutes=60 * 24 * 14,
             jwt_secret_key="dev-secret-key-32-chars-long-test-1234",
@@ -256,6 +266,7 @@ class GoogleAuthTests(unittest.IsolatedAsyncioTestCase):
         }
 
         settings = SimpleNamespace(
+            public_signup_enabled=False,
             access_token_expire_minutes=60,
             jwt_secret_key="dev-secret-key-32-chars-long-test-1234",
             jwt_algorithm="HS256",
@@ -371,6 +382,7 @@ class GoogleAuthTests(unittest.IsolatedAsyncioTestCase):
         repo.update = AsyncMock(return_value=user_obj)
 
         settings = SimpleNamespace(
+            public_signup_enabled=False,
             access_token_expire_minutes=60,
             jwt_secret_key="dev-secret-key-32-chars-long-test-1234",
             jwt_algorithm="HS256",

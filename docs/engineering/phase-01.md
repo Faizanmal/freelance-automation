@@ -29,7 +29,7 @@ Audit only; no sweeping refactors. Establish baseline artifacts under `docs/engi
 | Uptime missing URL | **Reproduced** — exit 0; now exit 1 |
 | Non-JS loading | Hypothesis — not browser-captured this session |
 | Lead page large | Hypothesis |
-| Docs/source drift | Confirmed (`hn_hiring` docs vs defaults) |
+| Docs/source drift | Confirmed (`hn_hiring` was documented as a default but is opt-in); corrected in `ARCHITECTURE.md` |
 | Dependabot | External backlog — do not mass-merge |
 
 ## Fixture / journey priorities

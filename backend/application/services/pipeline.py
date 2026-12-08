@@ -85,7 +85,7 @@ def serialize_lead(
             "budget_min": job.budget_min,
             "budget_max": job.budget_max,
             "location": job.location,
-            "posted_at": job.posted_at.isoformat() if job.posted_at else None,
+            "posted_at": job.posted_at or None,
         }
     return payload
 

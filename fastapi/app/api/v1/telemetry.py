@@ -8,6 +8,8 @@ from app.core.logging.logger import get_logger
 from app.core.security.rate_limit import auth_rate_limiter, client_ip
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_user
@@ -63,35 +65,39 @@ async def record_product_events(
     await auth_rate_limiter.check(
         f"product-events:{user.id}:{client_ip(request)}", limit=120, window_seconds=60
     )
+    settings = get_settings()
+    if settings.is_production and settings.product_event_retention_days == 0:
+        return {"accepted": 0, "duplicates": 0, "environment": "retention_not_configured"}
+
     consent = await db.scalar(select(UserConsent).where(
         UserConsent.user_id == user.id, UserConsent.purpose == "analytics"
     ))
     if not consent or not consent.granted:
         # Soft-skip — never 403 the product UI for missing analytics consent.
         return {"accepted": 0, "duplicates": 0, "environment": "consent_required"}
-    settings = get_settings()
     env = settings.environment.lower()
     environment = "production" if env == "production" else ("staging" if env == "staging" else ("test" if env in {"test", "testing"} else "development"))
-    inserted = 0
-    duplicate = 0
-    for event in payload.events:
-        existing = await db.scalar(select(ProductEvent.id).where(
-            ProductEvent.user_id == user.id, ProductEvent.event_key == str(event.event_key)
-        ))
-        if existing:
-            duplicate += 1
-            continue
-        db.add(ProductEvent(
-            user_id=user.id,
-            event_key=str(event.event_key),
-            event_name=event.event_name,
-            environment=environment,
-            occurred_at=event.occurred_at.astimezone(timezone.utc),
-            properties={"surface": event.surface} if event.surface else {},
-        ))
-        inserted += 1
+    rows = [
+        {
+            "user_id": user.id,
+            "event_key": str(event.event_key),
+            "event_name": event.event_name,
+            "environment": environment,
+            "occurred_at": event.occurred_at.astimezone(timezone.utc),
+            "properties": {"surface": event.surface} if event.surface else {},
+        }
+        for event in sorted(payload.events, key=lambda event: event.event_key)
+    ]
+    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else postgres_insert
+    inserted_ids = await db.scalars(
+        insert(ProductEvent)
+        .values(rows)
+        .on_conflict_do_nothing(index_elements=[ProductEvent.user_id, ProductEvent.event_key])
+        .returning(ProductEvent.id)
+    )
+    inserted = len(inserted_ids.all())
     await db.commit()
-    return {"accepted": inserted, "duplicates": duplicate, "environment": environment}
+    return {"accepted": inserted, "duplicates": len(rows) - inserted, "environment": environment}
 
 
 class ClientErrorIn(BaseModel):

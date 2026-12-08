@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 from app.api.v1.users import export_current_user_data
+from database.models.preference import UserPreferences
 
 
 class GdprExportTests(unittest.IsolatedAsyncioTestCase):
@@ -22,7 +23,7 @@ class GdprExportTests(unittest.IsolatedAsyncioTestCase):
             created_at=now,
         )
 
-        pref_obj = SimpleNamespace(
+        pref_obj = UserPreferences(
             keywords=["fastapi", "react"],
             exclude_keywords=["unpaid"],
             skills=["python"],
@@ -39,7 +40,7 @@ class GdprExportTests(unittest.IsolatedAsyncioTestCase):
             timezone="America/New_York",
             digest_days=["mon", "wed", "fri"],
             digest_time_local="09:00",
-            destinations={"email": "freelancer@example.com"},
+            alert_email="freelancer@example.com",
         )
 
         lead_action = SimpleNamespace(
@@ -69,6 +70,7 @@ class GdprExportTests(unittest.IsolatedAsyncioTestCase):
 
         # Mock query results
         session = AsyncMock()
+        session.add = MagicMock()
 
         pref_res = MagicMock()
         pref_res.scalar_one_or_none.return_value = pref_obj
@@ -82,7 +84,16 @@ class GdprExportTests(unittest.IsolatedAsyncioTestCase):
         notifs_res = MagicMock()
         notifs_res.scalars.return_value.all.return_value = [notif]
 
-        session.execute.side_effect = [pref_res, actions_res, apps_res, notifs_res]
+        consents_res = MagicMock()
+        consents_res.scalars.return_value.all.return_value = []
+        session.execute.side_effect = [pref_res, actions_res, apps_res, notifs_res, consents_res]
+        session.scalars.return_value = [SimpleNamespace(
+            event_name="lead_saved",
+            environment="production",
+            occurred_at=now,
+            received_at=now,
+            properties={"surface": "discovery"},
+        )]
 
         data = await export_current_user_data(current_user=current_user, session=session)  # type: ignore[arg-type]
 
@@ -91,12 +102,15 @@ class GdprExportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["user"]["email"], "freelancer@example.com")
         self.assertEqual(data["preferences"]["keywords"], ["fastapi", "react"])
         self.assertEqual(data["preferences"]["min_hourly_rate"], 65.0)
+        self.assertEqual(data["preferences"]["destinations"], {"email": "freelancer@example.com"})
         self.assertEqual(len(data["lead_actions"]), 1)
         self.assertEqual(data["lead_actions"][0]["job_id"], 42)
         self.assertEqual(len(data["applications"]), 1)
         self.assertEqual(data["applications"][0]["bid_amount"], 2500.0)
         self.assertEqual(len(data["notifications"]), 1)
         self.assertEqual(data["notifications"][0]["public_id"], "notif-1")
+        self.assertEqual(data["product_events"][0]["event_name"], "lead_saved")
+        self.assertEqual(data["product_events"][0]["surface"], "discovery")
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ class RegisterAntiEnumerationTests(unittest.IsolatedAsyncioTestCase):
         repo = MagicMock()
         repo.get_by_email = AsyncMock(return_value=existing)
         settings = SimpleNamespace(
+            public_signup_enabled=True,
             allow_dev_auth_helpers=False,
             email_smtp_host=None,
             resend_api_key=None,

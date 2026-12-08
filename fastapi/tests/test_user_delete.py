@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
+
+from sqlalchemy.sql.dml import Delete
 
 from backend.infrastructure.repositories.user_repository import SQLAlchemyUserRepository
 
@@ -24,16 +26,26 @@ class UserDeleteTests(unittest.IsolatedAsyncioTestCase):
 
         await repo.delete(user)  # type: ignore[arg-type]
 
-        # select notification ids + delete deliveries + 4 child deletes
-        self.assertEqual(session.execute.await_count, 6)
         session.delete.assert_awaited_once_with(user)
         session.commit.assert_awaited_once()
 
-        statements = [str(call.args[0]) for call in session.execute.await_args_list]
-        self.assertTrue(any("notifications" in s for s in statements))
-        self.assertTrue(any("user_lead_actions" in s for s in statements))
-        self.assertTrue(any("job_applications" in s for s in statements))
-        self.assertTrue(any("user_preferences" in s for s in statements))
+        tables = [
+            args.args[0].table.name
+            for args in session.execute.await_args_list
+            if isinstance(args.args[0], Delete)
+        ]
+        self.assertCountEqual(tables, [
+            "notification_deliveries",
+            "notifications",
+            "notification_outbox",
+            "digest_sent_jobs",
+            "user_lead_actions",
+            "job_applications",
+            "user_preferences",
+            "product_events",
+            "user_consents",
+        ])
+        self.assertEqual(session.mock_calls[-2:], [call.delete(user), call.commit()])
 
 
 if __name__ == "__main__":

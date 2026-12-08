@@ -22,7 +22,7 @@ Key qualities:
 - Dependency injection for replaceable implementations
 - Fully typed contracts and explicit interfaces
 
-**V1 default hunters:** `serpapi_freelance`, `serpapi_jobs`, `serpapi_companies`, `hn_hiring` (zero-cost direct founder/contract posts via official HN API).  
+**V1 default hunters:** `serpapi_freelance`, `serpapi_jobs`, `serpapi_companies` (configured by `SCRAPE_SOURCES` in `config/settings.py`). `hn_hiring` is an available public source that operators can explicitly select when permitted; it is not in the default list.
 **Post-V1 opt-in:** `reddit_hiring` (`POST_V1_HUNTERS`). Marketplaces stay registered but off the default schedule.
 
 ## 2. Top-level modules

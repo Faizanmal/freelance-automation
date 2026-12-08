@@ -58,6 +58,19 @@ class LeadFindingsServiceTests(unittest.TestCase):
         self.assertEqual(payload["items"][0]["action"], "skip")
         self.assertTrue(payload["items"][0]["risks"])
 
+    def test_organic_feed_excludes_threads_even_with_matching_skills(self) -> None:
+        thread = _job(
+            id=2,
+            source_id="2",
+            canonical_id="c2",
+            title="Ask HN: Freelancer? Seeking freelancer? (June 2026) | Hacker News",
+            description="Python, FastAPI and React freelance work discussed here.",
+            url="https://hn.aimaker.dev/item/48358236",
+            enrichment={"page_type": "job_post"},
+        )
+        payload = self.service.build([thread, _job()], self.prefs, limit=5)
+        self.assertEqual([item["job_id"] for item in payload["items"]], [1])
+
     def test_freelance_focus_boosts_marketplace(self) -> None:
         marketplace = _job(
             id=2,

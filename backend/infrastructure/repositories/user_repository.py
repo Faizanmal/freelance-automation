@@ -5,9 +5,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.domain.repositories.user_repository import IUserRepository
 from database.models.application import JobApplication
+from database.models.audit import UserConsent
 from database.models.lead_action import UserLeadAction
-from database.models.notification import NotificationDelivery, NotificationRecord
+from database.models.notification import (
+    DigestSentJob,
+    NotificationDelivery,
+    NotificationOutbox,
+    NotificationRecord,
+)
 from database.models.preference import UserPreferences
+from database.models.product_event import ProductEvent
 from database.models.user import User
 
 
@@ -71,6 +78,10 @@ class SQLAlchemyUserRepository(IUserRepository):
             delete(NotificationRecord).where(NotificationRecord.user_id == user.id)
         )
         await self.session.execute(
+            delete(NotificationOutbox).where(NotificationOutbox.user_id == user.id)
+        )
+        await self.session.execute(delete(DigestSentJob).where(DigestSentJob.user_id == user.id))
+        await self.session.execute(
             delete(UserLeadAction).where(UserLeadAction.user_id == user.id)
         )
         await self.session.execute(
@@ -79,5 +90,7 @@ class SQLAlchemyUserRepository(IUserRepository):
         await self.session.execute(
             delete(UserPreferences).where(UserPreferences.user_id == user.id)
         )
+        await self.session.execute(delete(ProductEvent).where(ProductEvent.user_id == user.id))
+        await self.session.execute(delete(UserConsent).where(UserConsent.user_id == user.id))
         await self.session.delete(user)
         await self.session.commit()

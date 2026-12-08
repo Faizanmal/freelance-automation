@@ -19,7 +19,7 @@
 | Severity | Gate | Evidence still required |
 |---|---|---|
 | Critical | Operator identity and jurisdictions | Confirm legal contracting entity, registration jurisdiction, service regions, and qualified legal review of Terms, Privacy, cancellation/refund and data-rights copy. Current copy explicitly identifies this as incomplete. |
-| Critical | Privacy and retention | Confirm actual provider list, processing locations/transfers, retention periods, deletion completion across backups/logs/analytics, and support process. Product-event retention automation is not implemented. |
+| Critical | Privacy and retention | Confirm provider list, processing locations/transfers, retention periods, deletion across backups/logs/analytics, and support process. Configure an approved product-event retention period and verify the scheduled purge on staging. |
 | Critical | Production account and security | Verify domain/DNS/TLS, Vercel project, API origin, CORS and OAuth callbacks; run security review and rotate the credentials implicated by the earlier local-config diagnostic. Rotation has not been verified here. |
 | Critical | User support and incident response | Verify the public support address is owned and monitored; name staffed support, privacy, moderation, on-call and incident owners with response hours and an exercised disable/rollback path. |
 | High | Listing legitimacy and usefulness | Verify source licenses/terms for each enabled adapter and run a dated, authorized sample of up to 200 fresh listings for relevance, dead links, staleness, duplicates, budget uncertainty and attribution. Do not describe the preview pool as verified until measured. |
