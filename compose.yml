@@ -67,6 +67,8 @@ x-api-environment: &api-environment
   STRIPE_PRICE_PRO: ${STRIPE_PRICE_PRO:-}
   STRIPE_SUCCESS_URL: ${STRIPE_SUCCESS_URL:-}
   STRIPE_CANCEL_URL: ${STRIPE_CANCEL_URL:-}
+  STRIPE_CHECKOUT_ENABLED: ${STRIPE_CHECKOUT_ENABLED:-false}
+  STRIPE_LIVE_CHARGES_ENABLED: ${STRIPE_LIVE_CHARGES_ENABLED:-false}
   PUBLIC_APP_URL: ${PUBLIC_APP_URL:-}
   SENTRY_DSN: ${SENTRY_DSN:-}
   AWS_SECRETS_MANAGER_ARN: ${AWS_SECRETS_MANAGER_ARN:-}
@@ -177,6 +179,11 @@ services:
       - "${API_BIND:-127.0.0.1}:${API_PORT:-8002}:8000"
     expose:
       - "8000"
+    networks:
+      default: {}
+      shared-proxy:
+        aliases:
+          - signaldesk-api
     logging:
       driver: "json-file"
       options:
@@ -250,3 +257,8 @@ volumes:
   caddy_data:
   caddy_config:
   db_backups:
+
+networks:
+  shared-proxy:
+    external: true
+    name: ${SHARED_PROXY_NETWORK:-shared-proxy}
