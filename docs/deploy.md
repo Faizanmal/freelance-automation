@@ -111,10 +111,23 @@ CADDYFILE=./Caddyfile docker compose --profile frontend up -d --build
 ## 5. Vercel (frontend only)
 
 1. Import repo → **Root Directory:** `frontend`
-2. Env: `NEXT_PUBLIC_API_URL=https://api.yourdomain.com/api/v1`
-3. Deploy → ensure VPS `CORS_ORIGINS` / `PUBLIC_APP_URL` match the Vercel origin
-4. Restart API if you changed CORS:  
+2. Add the public app domain in Vercel and configure DNS exactly as Vercel specifies. Select one canonical HTTPS hostname (for example, `app.example.com` or `example.com`).
+3. Set the Vercel **Production** environment variables and redeploy (these are read at build time):
+   - `NEXT_PUBLIC_APP_URL=https://<canonical-app-domain>`
+   - `NEXT_PUBLIC_API_URL=https://<api-domain>/api/v1`
+   - Set `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` only if Plausible analytics is configured and disclosed in the Privacy Policy.
+4. On the API host set `PUBLIC_APP_URL` to the same canonical origin and include that exact origin in `CORS_ORIGINS`. Keep any Vercel preview origins only if they are intentionally allowed.
+5. Update Google and GitHub OAuth provider consoles and `GOOGLE_REDIRECT_URI` / `GITHUB_REDIRECT_URI` to `https://<canonical-app-domain>/auth/callback/google` and `/auth/callback/github`. The origins and paths must match exactly.
+6. Verify DNS, TLS, canonical metadata, `robots.txt`, sitemap origin, API CORS, and OAuth sign-in on the custom domain. Restart API if you changed CORS:
    `docker compose up -d api`
+
+### Email delivery
+
+Choose one verified sending path: Resend (`RESEND_API_KEY`) or SMTP (`EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`). Set `EMAIL_FROM` to an address on a domain you control. In that mail provider, verify the sender domain and publish the exact SPF, DKIM, and DMARC DNS records it supplies; do not copy sample record values from another provider. Configure the provider's delivery webhook, if used, at `https://<api-domain>/api/v1/notifications/webhook/<provider>` and set the matching `WEBHOOK_SECRET` (sent as `X-Webhook-Secret`).
+
+Before signup opens, verify receipt and correct links for account verification and password reset, then test a digest to an opted-in account. Check SPF/DKIM/DMARC alignment, bounce/complaint handling, and that no test messages reach real users unexpectedly.
+
+Keep `PUBLIC_SIGNUP_ENABLED=false` until the public operator, legal/privacy, support, and mail-delivery gates below are complete. Keep Stripe and marketplace payment flags off until their separate commercial approval and reconciliation gates pass.
 
 ---
 
@@ -123,7 +136,7 @@ CADDYFILE=./Caddyfile docker compose --profile frontend up -d --build
 | Where | Vars |
 |-------|------|
 | VPS `.env` | `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, `TOTP_ENCRYPTION_KEY`, `WEBHOOK_SECRET`, `PUBLIC_DOMAIN`, `CORS_ORIGINS`, `PUBLIC_APP_URL`, `PUBLIC_API_URL`, SerpAPI, SMTP, Stripe |
-| Vercel | `NEXT_PUBLIC_API_URL=https://<api-domain>/api/v1` |
+| Vercel | `NEXT_PUBLIC_APP_URL=https://<canonical-app-domain>`, `NEXT_PUBLIC_API_URL=https://<api-domain>/api/v1`, optional disclosed analytics configuration |
 
 Stripe webhook: `https://api.yourdomain.com/api/v1/billing/webhook`
 

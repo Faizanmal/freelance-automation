@@ -20,6 +20,7 @@ import {
   sendTestDigest,
   unarchiveNotification,
 } from "@/lib/api";
+import { useIsAuthenticated } from "@/lib/auth-state";
 
 type InboxFilter = "all" | "unread" | "archived";
 
@@ -73,30 +74,17 @@ function statusLabel(status: string | undefined) {
 
 export default function NotificationsPage() {
   const [activeTab, setActiveTab] = useState<TabKind>("inbox");
-  const [authed] = useState(() => Boolean(getToken()));
+  // useSyncExternalStore supplies the same server snapshot during hydration,
+  // then updates from localStorage after the client has mounted.
+  const authed = useIsAuthenticated();
 
-  // Inbox state — hydrate from Desk prefetch cache when present (with pending overlays).
-  const [inboxItems, setInboxItems] = useState<InboxItem[]>(() => {
-    const hit = peekInboxCache({ archived: false });
-    const items = applyInboxPending(
-      (hit?.items || []) as unknown as InboxItem[],
-      { archived: false },
-    );
-    return items;
-  });
-  const [unreadCount, setUnreadCount] = useState<number>(() => {
-    const hit = peekInboxCache({ archived: false });
-    const items = applyInboxPending(
-      (hit?.items || []) as unknown as InboxItem[],
-      { archived: false },
-    );
-    return items.filter((item) => !item.is_read).length || hit?.unread_count || 0;
-  });
+  // Start from server-safe state. Browser sessionStorage is applied after mount
+  // so a warmed Desk cache cannot make the first client render differ from SSR.
+  const [inboxItems, setInboxItems] = useState<InboxItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [inboxFilter, setInboxFilter] = useState<InboxFilter>("all");
   /** loading | ready | error — empty state only when ready && items.length === 0 */
-  const [inboxPhase, setInboxPhase] = useState<"loading" | "ready" | "error">(() =>
-    peekInboxCache({ archived: false }) ? "ready" : "loading",
-  );
+  const [inboxPhase, setInboxPhase] = useState<"loading" | "ready" | "error">("loading");
   const inboxFilterRef = useRef<InboxFilter>(inboxFilter);
   const inboxInFlightRef = useRef<{
     filter: InboxFilter;
@@ -139,6 +127,22 @@ export default function NotificationsPage() {
   const loadInbox = useCallback((filter?: InboxFilter, opts?: { silent?: boolean; filterChanged?: boolean }) => {
     const activeFilter = filter ?? inboxFilterRef.current;
     const epoch = ++inboxEpochRef.current;
+    // Read browser cache only after mount, when this deferred loader runs.
+    // This keeps SSR and the first client render identical.
+    if (!opts?.filterChanged && activeFilter === "all") {
+      const hit = peekInboxCache({ archived: false });
+      if (hit) {
+        const cachedItems = applyInboxPending(
+          (hit.items || []) as unknown as InboxItem[],
+          { archived: false },
+        );
+        setInboxItems(cachedItems);
+        setUnreadCount(
+          cachedItems.filter((item) => !item.is_read).length || hit.unread_count || 0,
+        );
+        setInboxPhase("ready");
+      }
+    }
     // Filter changes must never keep painting the previous filter's rows
     // (Archived was flashing All items with Restore for ~2s).
     if (opts?.filterChanged) {

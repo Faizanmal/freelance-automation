@@ -176,23 +176,23 @@ Upwork and Freelancer adapters still exist for licensed/experimental use. They a
 | Plan | Includes |
 |------|----------|
 | Free | Hunt Rules, V1 SerpAPI/Tavily spine + boards, ranked Leads, Save/Skip, email digest (max **5**), **15** jobs/hunt, **3** manual hunts/day |
-| Pro ($19/mo) | Higher density (**100**/hunt, **50** manual hunts/day), digest max **25**, `serpapi_maps`, Slack/Telegram/Discord/WhatsApp; marketplace APIs optional — **not** bid bots |
+| Pro (planned: $19/mo) | Higher density (**100**/hunt, **50** manual hunts/day), digest max **25**, `serpapi_maps`, Slack/Telegram/Discord/WhatsApp; marketplace APIs optional — **not** bid bots. Not currently available for purchase. |
 
-Limits are enforced in API (digest clamp + daily manual scrape quota). Configure Stripe with `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PRO`, and `STRIPE_WEBHOOK_SECRET` for paid checkout. Local/dev: **Activate Pro (dev)** on `/pricing` if Stripe is unset.
+Limits are enforced in API (digest clamp + daily manual scrape quota). Production checkout and live charges remain disabled until the separate billing, tax, cancellation/refund, and reconciliation gates pass. Local/dev: **Activate Pro (dev)** on `/pricing` if Stripe is unset.
 
 ## Production launch
 
-**Locked:** **Vercel** (frontend) + **one GCP VM** (API + worker + beat + Postgres + Redis + Caddy) — see **[docs/deploy.md](docs/deploy.md)**.
+**Reported topology:** **Vercel** (frontend) + a **VPS** (API + worker + beat + Postgres + Redis + Caddy). VPS provider, region, sizing, database placement, backups, and recovery are not verified here. See **[docs/deploy.md](docs/deploy.md)**.
 
 ```bash
-# on the VM (e2-medium recommended)
+# on the VPS
 copy .env.production.example .env
-# POSTGRES_PASSWORD, JWT, PUBLIC_DOMAIN, CORS_ORIGINS (Vercel URL),
-# TAVILY_API_KEY (preferred) and/or SERPAPI_API_KEY, SMTP
+# Set production secrets, domain/CORS/OAuth origins, discovery providers, and email.
+# Keep PUBLIC_SIGNUP_ENABLED=false until the external release gates pass.
 docker compose up -d --build
 ```
 
-Vercel: Root Directory `frontend`, `NEXT_PUBLIC_API_URL=https://api.yourdomain.com/api/v1`.
+Vercel: Root Directory `frontend`; configure `NEXT_PUBLIC_APP_URL` to the canonical HTTPS app origin and `NEXT_PUBLIC_API_URL` to `https://<api-domain>/api/v1`. Domain, OAuth, CORS, and email setup are documented in `docs/deploy.md`.
 
 Set GitHub secret `UPTIME_URL` for the uptime workflow. Verify `/api/v1/health/live` and `/ready`.
 

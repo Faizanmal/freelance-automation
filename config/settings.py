@@ -191,6 +191,7 @@ class Settings(BaseSettings):
     email_username: str | None = Field(None, alias="EMAIL_USERNAME")
     email_password: str | None = Field(None, alias="EMAIL_PASSWORD")
     email_from: str | None = Field(None, alias="EMAIL_FROM")
+    support_email: str = Field("support@signaldesk.com", alias="SUPPORT_EMAIL")
     resend_api_key: str | None = Field(None, alias="RESEND_API_KEY")
 
     # Stripe billing (disabled by default, regardless of credentials)

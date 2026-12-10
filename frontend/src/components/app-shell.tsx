@@ -27,6 +27,7 @@ import {
   type User,
 } from "@/lib/api";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { getSupportEmail } from "@/lib/site-url";
 import {
   AUTH_NAV,
   PUBLIC_NAV,
@@ -171,7 +172,7 @@ function SiteFooter({ authed }: { authed: boolean }) {
         <Link href="/privacy" className="hover:text-[var(--accent)]">
           Privacy
         </Link>
-        <a href="mailto:support@signaldesk.com" className="hover:text-[var(--accent)]">
+        <a href={`mailto:${getSupportEmail()}`} className="hover:text-[var(--accent)]">
           Support
         </a>
       </div>

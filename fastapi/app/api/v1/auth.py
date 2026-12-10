@@ -372,7 +372,7 @@ async def reset_password(
     EmailService.send_account_alert(
         email,
         "Your Signal Desk password was changed",
-        "Your password was just reset. If you did not do this, reset it again and contact support@signaldesk.com.",
+        f"Your password was just reset. If you did not do this, reset it again and contact {get_settings().support_email}.",
     )
     return {"detail": "Password has been successfully reset."}
 

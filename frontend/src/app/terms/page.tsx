@@ -1,4 +1,7 @@
+import { getSupportEmail } from "@/lib/site-url";
+
 export default function TermsPage() {
+  const supportEmail = getSupportEmail();
   return (
     <div className="mx-auto max-w-3xl py-8">
       <h1 className="mb-6 font-display text-3xl font-bold text-[var(--signal)]">
@@ -10,8 +13,8 @@ export default function TermsPage() {
           Last updated: October 31, 2026. Signal Desk is the product name. The legal contracting entity
           and service jurisdiction must be identified before open public signup or paid access. For
           support, email{" "}
-          <a className="text-[var(--signal)]" href="mailto:support@signaldesk.com">
-            support@signaldesk.com
+          <a className="text-[var(--signal)]" href={`mailto:${supportEmail}`}>
+            {supportEmail}
           </a>
           .
         </p>
@@ -104,8 +107,8 @@ export default function TermsPage() {
           <h2 className="mb-3 text-xl font-semibold">10. Contact</h2>
           <p>
             Questions:{" "}
-            <a className="text-[var(--signal)]" href="mailto:support@signaldesk.com">
-              support@signaldesk.com
+            <a className="text-[var(--signal)]" href={`mailto:${supportEmail}`}>
+              {supportEmail}
             </a>
             .
           </p>

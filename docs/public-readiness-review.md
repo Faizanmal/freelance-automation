@@ -1,6 +1,6 @@
-# Public presentation readiness review
+# Public launch readiness review
 
-**Decision: NOT READY for open public signup, billing, or production promotion.** Code-side fixes below improve the preview and make failure states safer, but several external facts are not verified in this workspace. This review does not authorize deployment or invitations.
+**Decision: Local code is prepared for a controlled release; the product is not yet cleared for open public signup, paid billing, or production promotion.** Critical legal, operational, privacy, credential-rotation, and provider facts still need owner evidence. This review does not authorize deployment or invitations.
 
 ## Fixed in this review
 
@@ -13,6 +13,9 @@
 - Public status page reports API reachability only, not internal database/worker readiness. Pricing no longer promises “free forever” or an absolute ranking guarantee, and the displayed price comes from the plan response.
 - Subscription checkout now requires explicit `STRIPE_CHECKOUT_ENABLED`; production additionally requires `STRIPE_LIVE_CHARGES_ENABLED`. Both are false in the production example. Marketplace payments remain independently disabled.
 - Privacy copy now separates browser site analytics from consented product events and describes the currently instrumented save/skip/external-click actions.
+- Notifications now reads auth state from the SSR-safe auth store and applies its session cache after mount, removing browser-only state from the first hydration render.
+- Free-plan usage is labeled as included access rather than an inactive subscription; paid plan status remains visible for paid accounts.
+- Removed ineffective global Cache-Control overrides for Next.js immutable/image routes. Next.js owns those cache headers; the production build now completes without the related warning.
 
 ## Release blockers requiring external evidence or owner decisions
 
@@ -30,17 +33,16 @@
 
 ## Local verification
 
-- Frontend tests: 22 files / 61 tests passed after the API default and export fixes.
-- TypeScript: `npx tsc --noEmit` passed.
-- Focused Phase 19 tests: 6 passed, including payload privacy and the production billing default gate.
-- Workspace ESLint: 0 errors, 73 warnings. Targeted modified UI/API files have 0 errors; one pre-existing navigation warning remains in `api.ts`.
-- Production build is **blocked locally**: after clearing the ignored `.next` cache and retrying with `npx next build --webpack`, Next.js 16.3.4 failed during compilation with `EPERM: operation not permitted, mkdir 'frontend/.next/server/app/freelance-jobs/[skill]'`. Earlier Turbopack build also stalled. The build environment is Node 26; the release gate expects a supported Node 22/Linux CI build. A Next warning also reports custom Cache-Control headers on `/_next/image` and `/_next/static`; review those headers against the deployment/CDN setup.
-- The combined billing backend test process did not complete during this review. Treat full billing test evidence as incomplete until CI confirms it.
-- No DB migration, staging deployment, production setting change, charge, payout, or user invitation was performed.
-- A local visual browser review was attempted, but the in-app browser could not reach the local preview and Windows browser control stopped at its URL-safety check. No visual browser journey is claimed as passed.
+- Frontend: `npm run lint` passed; `npm test -- --reporter=dot` passed (23 files / 65 tests); `npm run build` passed on Next.js 16.3.4 and Node 26.13.1.
+- Backend: the complete API suite passed (402 passed, 2 skipped); worker suite passed (9 passed). These local runs used the available Windows/Python 3.13.11 environment, not the release target Linux/Python 3.12 image.
+- Alembic reports one migration head: `20261210_auth_security`.
+- The test harness still prints React's `<html> cannot be a child of <div>` warning for the root-layout unit test; that test wrapper warning is not the live Notifications hydration error.
+- An authenticated Chrome check of the Vercel site previously observed React error #418 on `/notifications`. The code fix is present locally and production build passes, but it has not been deployed or verified against the live Vercel build.
+- No DB migration, staging deployment, production setting change, credential rotation, charge, payout, or user invitation was performed.
+- Node 22/Linux CI build, Python 3.12/Linux backend tests, dependency/security review, migration and restore rehearsal, staging smoke, mobile/accessibility journeys, and production monitoring checks remain release gates.
 
 ## Public-facing copy and configuration
 
-The Terms page lists `support@signaldesk.com`; ownership, mailbox delivery and legal operator identity have not been verified. The production example identifies a Vercel origin, but actual Vercel, DNS, TLS, CORS and provider settings were not inspected. Missing frontend API configuration now fails visibly instead of silently targeting localhost.
+The Terms page lists `support@signaldesk.com`; ownership, mailbox delivery and legal operator identity have not been verified. The production example identifies a Vercel origin, but actual Vercel, DNS, TLS, CORS, OAuth callback, SMTP/Resend, and provider settings were not inspected. Missing frontend API configuration now fails visibly instead of silently targeting localhost.
 
 **Next release scope:** a no-payment, invite-only discovery preview after legal/operator identity, support coverage, source review, fresh inventory sampling, credential rotation, staging restoration and CI evidence are supplied and explicitly approved by the release owner. Marketplace/payment flags remain off.

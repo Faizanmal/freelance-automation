@@ -12,3 +12,7 @@ export function getSiteUrl(): string {
 export function shouldIndexSite(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_APP_URL?.trim()) && process.env.VERCEL_ENV === "production";
 }
+
+export function getSupportEmail(): string {
+  return process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() || "support@signaldesk.com";
+}

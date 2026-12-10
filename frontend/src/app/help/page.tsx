@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { Card } from "@/components/ui/card";
+import { getSupportEmail } from "@/lib/site-url";
 import Link from "next/link";
 
 const STEPS = [
@@ -94,10 +95,10 @@ export default function HelpCenterPage() {
             <p className="text-sm text-[var(--mute)]">Check whether hunters and the desk are online</p>
           </Card>
         </Link>
-        <a href="mailto:support@signaldesk.com" className="block">
+        <a href={`mailto:${getSupportEmail()}`} className="block">
           <Card className="h-full p-6 text-center hover:bg-white/[0.02] transition">
             <h2 className="text-xl font-semibold text-[var(--paper)] mb-2">Contact Support</h2>
-            <p className="text-sm text-[var(--mute)]">Account questions: support@signaldesk.com</p>
+            <p className="text-sm text-[var(--mute)]">Account questions: {getSupportEmail()}</p>
           </Card>
         </a>
       </div>

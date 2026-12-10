@@ -134,8 +134,13 @@ export default function PricingPage() {
                 Active Plan Usage
               </span>
               <h3 className="text-base font-bold text-[var(--text)]">
-                Current Plan: {userUsage.plan.toUpperCase()} ({userUsage.subscription_status})
+                Current Plan: {userUsage.plan.toUpperCase()} · {userUsage.plan.toLowerCase() === "free" ? "included" : userUsage.subscription_status}
               </h3>
+              {userUsage.plan.toLowerCase() === "free" && (
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  Free access is included and does not require a paid subscription.
+                </p>
+              )}
             </div>
             <Link
               href="/preferences"

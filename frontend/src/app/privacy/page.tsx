@@ -1,4 +1,7 @@
+import { getSupportEmail } from "@/lib/site-url";
+
 export default function PrivacyPage() {
+  const supportEmail = getSupportEmail();
   return (
     <div className="mx-auto max-w-3xl py-8">
       <h1 className="mb-6 font-display text-3xl font-bold text-[var(--signal)]">Privacy Policy</h1>
@@ -6,8 +9,8 @@ export default function PrivacyPage() {
       <div className="space-y-6 leading-relaxed text-[var(--fog)]">
         <p className="text-sm text-[var(--mute)]">
           Last updated: October 31, 2026. Contact{" "}
-          <a className="text-[var(--signal)]" href="mailto:support@signaldesk.com">
-            support@signaldesk.com
+          <a className="text-[var(--signal)]" href={`mailto:${supportEmail}`}>
+            {supportEmail}
           </a>
           .
         </p>
@@ -79,8 +82,8 @@ export default function PrivacyPage() {
           <p>
             Depending on your location (e.g. GDPR/CCPA), you may request access, correction, or
             deletion of personal data. Email{" "}
-            <a className="text-[var(--signal)]" href="mailto:support@signaldesk.com">
-              support@signaldesk.com
+            <a className="text-[var(--signal)]" href={`mailto:${supportEmail}`}>
+              {supportEmail}
             </a>{" "}
             or use account deletion in the product.
           </p>
