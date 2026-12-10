@@ -250,12 +250,13 @@ class SQLAlchemyJobRepository:
         else:
             query = query.where(self._exclude_marketplace_clause())
         if search:
-            like = f"%{search}%"
+            escaped_search = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            like = f"%{escaped_search}%"
             query = query.where(
                 or_(
-                    JobRecord.title.ilike(like),
-                    JobRecord.description.ilike(like),
-                    JobRecord.company.ilike(like),
+                    JobRecord.title.ilike(like, escape="\\"),
+                    JobRecord.description.ilike(like, escape="\\"),
+                    JobRecord.company.ilike(like, escape="\\"),
                 )
             )
         result = await self.session.execute(query)
@@ -284,12 +285,13 @@ class SQLAlchemyJobRepository:
         else:
             query = query.where(self._exclude_marketplace_clause())
         if search:
-            like = f"%{search}%"
+            escaped_search = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            like = f"%{escaped_search}%"
             query = query.where(
                 or_(
-                    JobRecord.title.ilike(like),
-                    JobRecord.description.ilike(like),
-                    JobRecord.company.ilike(like),
+                    JobRecord.title.ilike(like, escape="\\"),
+                    JobRecord.description.ilike(like, escape="\\"),
+                    JobRecord.company.ilike(like, escape="\\"),
                 )
             )
         result = await self.session.execute(query)
@@ -312,12 +314,13 @@ class SQLAlchemyJobRepository:
         else:
             query = query.where(self._exclude_marketplace_clause())
         if search:
-            like = f"%{search}%"
+            escaped_search = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            like = f"%{escaped_search}%"
             query = query.where(
                 or_(
-                    JobRecord.title.ilike(like),
-                    JobRecord.description.ilike(like),
-                    JobRecord.company.ilike(like),
+                    JobRecord.title.ilike(like, escape="\\"),
+                    JobRecord.description.ilike(like, escape="\\"),
+                    JobRecord.company.ilike(like, escape="\\"),
                 )
             )
         result = await self.session.execute(query)

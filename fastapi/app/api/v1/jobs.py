@@ -4,6 +4,7 @@ import re
 from typing import Annotated, Any
 
 from app.api.dependencies import rate_limit_api
+from app.core.security.rate_limit import api_rate_limiter, client_ip
 from app.core.logging.logger import get_logger
 from app.core.scrape_quota import daily_scrape_quota
 from app.ingestion.sources import COMMERCIAL_FREE_SOURCES, COMMERCIAL_PRO_SOURCES
@@ -30,7 +31,7 @@ from database.core.session import get_db
 from database.models.job import JobRecord
 from database.models.preference import UserPreferences
 from database.models.user import User
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 duplicate_service = DuplicateDetectionService()
@@ -137,16 +138,20 @@ from app.core.redis_client import get_redis
 
 @router.get("", response_model=dict)
 async def list_jobs(
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db)],
-    limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=10000),
     cursor: int | None = Query(
         None, description="Opaque pagination cursor = last seen job id (exclusive)"
     ),
     source: str | None = None,
-    search: str | None = None,
+    search: str | None = Query(None, max_length=120),
     include_expired: bool = Query(False),
 ) -> dict:
+    await api_rate_limiter.check(
+        f"public-jobs:{client_ip(request)}", limit=60, window_seconds=60
+    )
     redis_client = await get_redis()
     cache_epoch = "0"
     if redis_client:

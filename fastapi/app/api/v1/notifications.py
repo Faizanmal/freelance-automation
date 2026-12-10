@@ -712,11 +712,14 @@ async def handle_provider_webhook(
     Authenticates webhook requests and automatically safeguards sender reputation.
     """
     configured_secret = os.getenv("WEBHOOK_SECRET") or os.getenv("RESEND_WEBHOOK_SECRET")
-    if configured_secret:
-        if not x_webhook_secret or not hmac.compare_digest(
-            x_webhook_secret, configured_secret
-        ):
-            raise HTTPException(status_code=401, detail="Invalid webhook signature")
+    if not configured_secret:
+        raise HTTPException(
+            status_code=503, detail="Notification webhook is not configured"
+        )
+    if not x_webhook_secret or not hmac.compare_digest(
+        x_webhook_secret, configured_secret
+    ):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
 
     event_kind = payload.event.lower()
     target_email = payload.email or payload.recipient

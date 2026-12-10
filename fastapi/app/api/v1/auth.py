@@ -9,6 +9,7 @@ import pyotp
 from app.api.dependencies import get_current_user, security
 from app.core.logging.logger import get_logger
 from app.core.security.blocklist import blocklist
+from app.core.security.totp import decrypt_totp_secret, encrypt_totp_secret
 from app.core.security.github_auth import GitHubAuthService
 from app.core.security.google_auth import GoogleAuthService
 from app.core.security.jwt import (
@@ -38,7 +39,11 @@ from app.schemas.user import (
     Verify2FARequest,
     VerifyEmailRequest,
 )
-from fastapi.security import HTTPAuthorizationCredentials, OAuth2PasswordRequestForm
+from fastapi.security import (
+    HTTPAuthorizationCredentials,
+    HTTPBearer,
+    OAuth2PasswordRequestForm,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -72,6 +77,7 @@ _GENERIC_REGISTER_DETAIL = (
     "If this email can be registered, check your inbox for next steps."
 )
 REFRESH_COOKIE = "sd_refresh"
+optional_security = HTTPBearer(auto_error=False)
 
 
 @router.get("/config")
@@ -80,7 +86,7 @@ async def get_auth_config() -> dict[str, bool]:
     return {"signup_enabled": get_settings().public_signup_enabled}
 
 
-def _issue_token_pair(user_id: str) -> Token:
+def _issue_token_pair(user_id: str, token_version: int = 0) -> Token:
     settings = get_settings()
     access_minutes = getattr(settings, "access_token_expire_minutes", 60 * 24)
     refresh_minutes = getattr(settings, "refresh_token_expire_minutes", 60 * 24 * 14)
@@ -88,9 +94,13 @@ def _issue_token_pair(user_id: str) -> Token:
     refresh_delta = timedelta(minutes=refresh_minutes)
     now = datetime.now(UTC)
     return Token(
-        access_token=create_access_token(str(user_id), expires_delta=access_delta),
+        access_token=create_access_token(
+            str(user_id), expires_delta=access_delta, token_version=token_version
+        ),
         expires_at=now + access_delta,
-        refresh_token=create_refresh_token(str(user_id), expires_delta=refresh_delta),
+        refresh_token=create_refresh_token(
+            str(user_id), expires_delta=refresh_delta, token_version=token_version
+        ),
         refresh_expires_at=now + refresh_delta,
     )
 
@@ -105,7 +115,7 @@ def _attach_refresh_cookie(response: Response, refresh_token: str | None) -> Non
         value=refresh_token,
         httponly=True,
         secure=bool(getattr(settings, "is_production", False)),
-        samesite="lax",
+        samesite="none" if getattr(settings, "is_production", False) else "lax",
         max_age=refresh_minutes * 60,
         path="/",
     )
@@ -150,13 +160,13 @@ async def login(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="TOTP_REQUIRED"
             )
 
-        totp = pyotp.TOTP(user.totp_secret)
+        totp = pyotp.TOTP(decrypt_totp_secret(user.totp_secret))
         if not totp.verify(totp_code, valid_window=1):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid TOTP code"
             )
 
-    tokens = _issue_token_pair(str(user.id))
+    tokens = _issue_token_pair(str(user.id), getattr(user, "auth_token_version", 0))
     _attach_refresh_cookie(response, tokens.refresh_token)
     await record_audit(
         session,
@@ -518,9 +528,14 @@ async def dev_verify_current_user(
 async def logout(
     request: Request,
     response: Response,
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(optional_security)
+    ],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
+    origin = request.headers.get("origin")
+    if isinstance(origin, str) and origin and origin not in get_settings().cors_origin_list:
+        raise HTTPException(status_code=403, detail="Origin is not allowed")
     user_id: str | None = None
     if credentials:
         token = credentials.credentials
@@ -565,6 +580,9 @@ async def refresh_session(
     payload: RefreshTokenRequest | None = None,
 ) -> Token:
     """Rotate access + refresh tokens (cookie or body)."""
+    origin = request.headers.get("origin")
+    if isinstance(origin, str) and origin and origin not in get_settings().cors_origin_list:
+        raise HTTPException(status_code=403, detail="Origin is not allowed")
     await auth_rate_limiter.check(
         f"refresh:{client_ip(request)}", limit=60, window_seconds=60
     )
@@ -595,13 +613,18 @@ async def refresh_session(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
         )
+    if int(decoded.get("ver", 0)) != int(getattr(user, "auth_token_version", 0) or 0):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token has been revoked",
+        )
 
     # Rotate: block previous refresh jti
     exp = decoded.get("exp")
     if jti and exp:
         await blocklist.block_token(jti, datetime.fromtimestamp(exp, UTC))
 
-    tokens = _issue_token_pair(str(user.id))
+    tokens = _issue_token_pair(str(user.id), getattr(user, "auth_token_version", 0))
     _attach_refresh_cookie(response, tokens.refresh_token)
     await record_audit(
         session,
@@ -626,7 +649,14 @@ async def setup_2fa(
         )
 
     secret = pyotp.random_base32()
-    user.totp_secret = secret
+    try:
+        encrypted_secret = encrypt_totp_secret(secret)
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Authenticator encryption is not configured",
+        ) from exc
+    user.totp_secret = encrypted_secret
     await session.commit()
 
     totp = pyotp.TOTP(secret)
@@ -652,13 +682,14 @@ async def enable_2fa(
             status_code=status.HTTP_400_BAD_REQUEST, detail="2FA setup not initiated"
         )
 
-    totp = pyotp.TOTP(user.totp_secret)
+    totp = pyotp.TOTP(decrypt_totp_secret(user.totp_secret))
     if not totp.verify(payload.code):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid TOTP code"
         )
 
     user.is_totp_enabled = True
+    user.auth_token_version = int(getattr(user, "auth_token_version", 0) or 0) + 1
     await session.commit()
 
     EmailService.send_account_alert(
@@ -666,7 +697,9 @@ async def enable_2fa(
         "Two-factor authentication was enabled",
         "TOTP was just turned on for your Signal Desk account. If this was not you, reset your password.",
     )
-    return {"detail": "2FA successfully enabled"}
+    return {
+        "detail": "2FA successfully enabled. Sign in again to refresh your session."
+    }
 
 
 @router.post("/2fa/disable", status_code=status.HTTP_200_OK)
@@ -680,7 +713,7 @@ async def disable_2fa(
             status_code=status.HTTP_400_BAD_REQUEST, detail="2FA is not enabled"
         )
 
-    totp = pyotp.TOTP(user.totp_secret)
+    totp = pyotp.TOTP(decrypt_totp_secret(user.totp_secret))
     if not totp.verify(payload.code):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid TOTP code"
@@ -688,6 +721,7 @@ async def disable_2fa(
 
     user.is_totp_enabled = False
     user.totp_secret = None
+    user.auth_token_version = int(getattr(user, "auth_token_version", 0) or 0) + 1
     await session.commit()
 
     EmailService.send_account_alert(
@@ -695,7 +729,9 @@ async def disable_2fa(
         "Two-factor authentication was disabled",
         "TOTP was just turned off for your Signal Desk account. If this was not you, reset your password.",
     )
-    return {"detail": "2FA successfully disabled"}
+    return {
+        "detail": "2FA successfully disabled. Sign in again to refresh your session."
+    }
 
 
 @router.get("/google/url", response_model=GoogleAuthUrlResponse)
@@ -771,13 +807,13 @@ async def google_auth(
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="TOTP_REQUIRED"
             )
-        totp = pyotp.TOTP(user.totp_secret)
+        totp = pyotp.TOTP(decrypt_totp_secret(user.totp_secret))
         if not totp.verify(payload.totp_code, valid_window=1):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid TOTP code"
             )
 
-    tokens = _issue_token_pair(str(user.id))
+    tokens = _issue_token_pair(str(user.id), getattr(user, "auth_token_version", 0))
     _attach_refresh_cookie(response, tokens.refresh_token)
     await record_audit(
         session,
@@ -855,13 +891,13 @@ async def github_auth(
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="TOTP_REQUIRED"
             )
-        totp = pyotp.TOTP(user.totp_secret)
+        totp = pyotp.TOTP(decrypt_totp_secret(user.totp_secret))
         if not totp.verify(payload.totp_code, valid_window=1):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid TOTP code"
             )
 
-    tokens = _issue_token_pair(str(user.id))
+    tokens = _issue_token_pair(str(user.id), getattr(user, "auth_token_version", 0))
     _attach_refresh_cookie(response, tokens.refresh_token)
     await record_audit(
         session,

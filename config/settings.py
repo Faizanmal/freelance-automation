@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     # Compose production defaults this off; open only after the release gate passes.
     public_signup_enabled: bool = Field(True, alias="PUBLIC_SIGNUP_ENABLED")
     product_event_retention_days: int = Field(0, ge=0, alias="PRODUCT_EVENT_RETENTION_DAYS")
+    totp_encryption_key: str | None = Field(None, alias="TOTP_ENCRYPTION_KEY")
 
     cors_origins: str = Field(
         "http://localhost:3000,http://127.0.0.1:3000,https://freelance-automation-xi.vercel.app", alias="CORS_ORIGINS"
@@ -290,6 +291,15 @@ class Settings(BaseSettings):
     def validate_production_settings(self) -> Settings:
         if self.environment.lower() != "production":
             return self
+
+        if not self.totp_encryption_key:
+            raise ValueError("TOTP_ENCRYPTION_KEY is required in production")
+        try:
+            from cryptography.fernet import Fernet
+
+            Fernet(self.totp_encryption_key.encode("ascii"))
+        except (ImportError, ValueError, UnicodeEncodeError) as exc:
+            raise ValueError("TOTP_ENCRYPTION_KEY must be a valid Fernet key") from exc
 
         if (
             self.jwt_secret_key == "dev-secret-change-me"

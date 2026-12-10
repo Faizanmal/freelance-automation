@@ -95,10 +95,11 @@ def test_client_ip_extraction():
     req1.client.host = "192.168.1.50"
     assert client_ip(req1) == "192.168.1.50"
 
-    # Forwarded IP with port and proxies
+    # A client-supplied forwarding header must not change the limiter identity.
     req2 = MagicMock()
     req2.headers = {"x-forwarded-for": "203.0.113.195:443, 70.41.3.18, 150.172.238.178"}
-    assert client_ip(req2) == "203.0.113.195"
+    req2.client.host = "198.51.100.22"
+    assert client_ip(req2) == "198.51.100.22"
 
     # Unknown
     req3 = MagicMock()

@@ -7,7 +7,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import select, update
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1 import (
@@ -37,6 +37,7 @@ from app.core.errors import error_envelope
 from app.core.exceptions import AppException
 from app.core.logging.logger import get_logger
 from app.core.middleware import RequestIdMiddleware, get_request_id
+from app.core.security.totp import encrypt_totp_secret, is_encrypted_totp_secret
 from backend.application.services.scrape_service import ScrapeService
 from config.settings import get_settings
 from database.core.base import Base
@@ -121,12 +122,41 @@ async def _scheduler_loop(stop_event: asyncio.Event) -> None:
             logger.exception("Scrape scheduler wait failed; continuing")
 
 
+async def _encrypt_legacy_totp_secrets() -> None:
+    from database.models.user import User
+
+    if not settings.totp_encryption_key and not settings.is_production:
+        logger.warning(
+            "TOTP_ENCRYPTION_KEY is unset; legacy authenticator secrets remain unencrypted"
+        )
+        return
+
+    async with get_session() as session:
+        result = await session.execute(
+            select(User.id, User.totp_secret).where(User.totp_secret.is_not(None))
+        )
+        legacy = [
+            (user_id, secret)
+            for user_id, secret in result.all()
+            if secret and not is_encrypted_totp_secret(secret)
+        ]
+        for user_id, secret in legacy:
+            await session.execute(
+                update(User)
+                .where(User.id == user_id)
+                .values(totp_secret=encrypt_totp_secret(secret))
+            )
+        if legacy:
+            await session.commit()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     engine = get_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     await ensure_missing_columns(engine)
+    await _encrypt_legacy_totp_secrets()
     # Restore reversible source kill switches from durable operator audit records.
     async with get_session() as session:
         controls = await session.execute(

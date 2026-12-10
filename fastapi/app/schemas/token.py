@@ -9,7 +9,8 @@ class Token(BaseModel):
     access_token: str
     token_type: str = Field("bearer")
     expires_at: datetime
-    refresh_token: str | None = None
+    # The refresh token is delivered only via the HttpOnly cookie.
+    refresh_token: str | None = Field(default=None, exclude=True)
     refresh_expires_at: datetime | None = None
 
 

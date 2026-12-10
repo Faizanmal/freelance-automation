@@ -64,6 +64,8 @@ Required for this topology:
 |----------|---------|
 | `POSTGRES_PASSWORD` | long random |
 | `JWT_SECRET_KEY` | ≥32 random chars |
+| `TOTP_ENCRYPTION_KEY` | Fernet key; back it up securely and retain it to decrypt stored authenticator secrets |
+| `WEBHOOK_SECRET` | Random secret sent as the email provider webhook's `X-Webhook-Secret` header |
 | `PUBLIC_DOMAIN` | `api.yourdomain.com` |
 | `PUBLIC_API_URL` | `https://api.yourdomain.com/api/v1` |
 | `PUBLIC_APP_URL` | `https://your-app.vercel.app` |
@@ -120,7 +122,7 @@ CADDYFILE=./Caddyfile docker compose --profile frontend up -d --build
 
 | Where | Vars |
 |-------|------|
-| VPS `.env` | `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, `PUBLIC_DOMAIN`, `CORS_ORIGINS`, `PUBLIC_APP_URL`, `PUBLIC_API_URL`, SerpAPI, SMTP, Stripe |
+| VPS `.env` | `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, `TOTP_ENCRYPTION_KEY`, `WEBHOOK_SECRET`, `PUBLIC_DOMAIN`, `CORS_ORIGINS`, `PUBLIC_APP_URL`, `PUBLIC_API_URL`, SerpAPI, SMTP, Stripe |
 | Vercel | `NEXT_PUBLIC_API_URL=https://<api-domain>/api/v1` |
 
 Stripe webhook: `https://api.yourdomain.com/api/v1/billing/webhook`

@@ -209,6 +209,7 @@ class UserService:
         if not user:
             return False
         user.hashed_password = self.hash_password(new_password)
+        user.auth_token_version = int(getattr(user, "auth_token_version", 0) or 0) + 1
         await self.user_repository.update(user)
         return True
 

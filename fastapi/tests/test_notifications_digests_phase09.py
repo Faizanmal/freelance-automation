@@ -560,7 +560,13 @@ class NotificationsPhase09Tests(unittest.IsolatedAsyncioTestCase):
             reason="550 5.1.1 User unknown",
         )
 
-        result = await handle_provider_webhook("resend", payload, session=session)
+        with patch.dict("os.environ", {"WEBHOOK_SECRET": "test-webhook-secret"}):
+            result = await handle_provider_webhook(
+                "resend",
+                payload,
+                session=session,
+                x_webhook_secret="test-webhook-secret",
+            )
         self.assertEqual(result["status"], "unsubscribed")
         self.assertTrue(prefs.is_unsubscribed)
         self.assertIsNotNone(prefs.unsubscribed_at)

@@ -143,8 +143,18 @@ class V11BackendFeatureTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.api.v1.jobs.SQLAlchemyJobRepository", return_value=mock_repo),
             patch("app.api.v1.jobs.get_redis", new=AsyncMock(return_value=None)),
+            patch("app.api.v1.jobs.api_rate_limiter.check", new=AsyncMock()),
         ):
-            feed_res = await list_jobs(session=AsyncMock(), limit=10, offset=0, cursor=None, include_expired=False)
+            feed_res = await list_jobs(
+                request=SimpleNamespace(
+                    client=SimpleNamespace(host="127.0.0.1"), headers={}
+                ),
+                session=AsyncMock(),
+                limit=10,
+                offset=0,
+                cursor=None,
+                include_expired=False,
+            )
             self.assertEqual([item["id"] for item in feed_res["items"]], [101])
 
             index_res = await list_seo_directory(session=AsyncMock())

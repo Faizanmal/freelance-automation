@@ -135,6 +135,14 @@ class QAFlowsTests(unittest.IsolatedAsyncioTestCase):
         session = AsyncMock()
 
         # 1. Setup 2FA
+        totp_settings = patch(
+            "app.core.security.totp.get_settings",
+            return_value=SimpleNamespace(
+                totp_encryption_key="MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
+            ),
+        )
+        totp_settings.start()
+        self.addCleanup(totp_settings.stop)
         setup_res = await setup_2fa(user=user, session=session)  # type: ignore[arg-type]
         self.assertTrue(setup_res.secret)
         self.assertIn("otpauth://totp/", setup_res.provisioning_uri)
@@ -149,7 +157,7 @@ class QAFlowsTests(unittest.IsolatedAsyncioTestCase):
                 user=user,  # type: ignore[arg-type]
                 session=session,
             )
-        self.assertEqual(enable_res["detail"], "2FA successfully enabled")
+        self.assertIn("2FA successfully enabled", enable_res["detail"])
         self.assertTrue(user.is_totp_enabled)
 
         # 3. Login without TOTP code raises 401 TOTP_REQUIRED
@@ -203,7 +211,7 @@ class QAFlowsTests(unittest.IsolatedAsyncioTestCase):
                 user=user,  # type: ignore[arg-type]
                 session=session,
             )
-        self.assertEqual(disable_res["detail"], "2FA successfully disabled")
+        self.assertIn("2FA successfully disabled", disable_res["detail"])
         self.assertFalse(user.is_totp_enabled)
         self.assertIsNone(user.totp_secret)
 

@@ -11,7 +11,11 @@ function requireApiBase(): string {
 }
 
 const TOKEN_KEY = "signal_desk_token";
-const REFRESH_KEY = "signal_desk_refresh";
+const LEGACY_REFRESH_KEY = "signal_desk_refresh";
+
+if (typeof window !== "undefined") {
+  localStorage.removeItem(LEGACY_REFRESH_KEY);
+}
 
 const TOKEN_CHANGE_EVENT = "signal-desk-token-change";
 
@@ -264,6 +268,9 @@ export function getToken(): string | null {
 
   if (typeof window === "undefined") return null;
 
+  // Remove refresh tokens left by older clients. They now live only in HttpOnly cookies.
+  localStorage.removeItem(LEGACY_REFRESH_KEY);
+
   return localStorage.getItem(TOKEN_KEY);
 
 }
@@ -278,28 +285,14 @@ export function setToken(token: string | null) {
 
   else localStorage.removeItem(TOKEN_KEY);
 
+  localStorage.removeItem(LEGACY_REFRESH_KEY);
+
   window.dispatchEvent(new Event(TOKEN_CHANGE_EVENT));
 
 }
 
-export function getRefreshToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(REFRESH_KEY);
-}
-
-export function setRefreshToken(token: string | null) {
-  if (typeof window === "undefined") return;
-  if (token) localStorage.setItem(REFRESH_KEY, token);
-  else localStorage.removeItem(REFRESH_KEY);
-}
-
-function storeAuthTokens(payload: {
-  access_token?: string;
-  refresh_token?: string | null;
-}) {
+function storeAuthTokens(payload: { access_token?: string }) {
   if (payload.access_token) setToken(payload.access_token);
-  if (payload.refresh_token) setRefreshToken(payload.refresh_token);
-  else if (payload.refresh_token === null) setRefreshToken(null);
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
@@ -307,25 +300,18 @@ let refreshInFlight: Promise<boolean> | null = null;
 async function tryRefreshSession(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
-    const refresh = getRefreshToken();
-    if (!refresh) return false;
     try {
       const response = await fetch(`${requireApiBase()}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ refresh_token: refresh }),
       });
       if (!response.ok) return false;
       const data = (await response.json()) as {
         access_token?: string;
-        refresh_token?: string;
       };
       if (!data.access_token) return false;
-      storeAuthTokens({
-        access_token: data.access_token,
-        refresh_token: data.refresh_token ?? null,
-      });
+      storeAuthTokens({ access_token: data.access_token });
       return true;
     } catch {
       return false;
@@ -516,7 +502,6 @@ export async function request<T>(
         return request<T>(path, { ...init, auth: true, _retried: true });
       }
       setToken(null);
-      setRefreshToken(null);
       if (typeof window !== "undefined" && !window.location.pathname.startsWith("/auth")) {
         // Non-React API client cannot call useRouter; hard redirect for expired sessions.
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination
@@ -526,7 +511,6 @@ export async function request<T>(
     }
     if (response.status === 401 && init?.auth) {
       setToken(null);
-      setRefreshToken(null);
       throw new Error("Session expired. Please sign in again.");
     }
 
@@ -577,7 +561,6 @@ export async function downloadAuthenticatedFile(path: string, filename: string):
   if (!response.ok) {
     if (response.status === 401) {
       setToken(null);
-      setRefreshToken(null);
       throw new Error("Session expired. Please sign in again.");
     }
     throw new Error("Could not download this file.");
@@ -1921,15 +1904,9 @@ export async function login(email: string, password: string, totp_code?: string)
 
   }
 
-  const data = (await response.json()) as {
-    access_token: string;
-    refresh_token?: string;
-  };
+  const data = (await response.json()) as { access_token: string };
 
-  storeAuthTokens({
-    access_token: data.access_token,
-    refresh_token: data.refresh_token ?? null,
-  });
+  storeAuthTokens({ access_token: data.access_token });
 
   return data;
 
@@ -2007,15 +1984,9 @@ export async function loginWithGoogle(payload: {
 
 
 
-  const data = (await response.json()) as {
-    access_token: string;
-    refresh_token?: string;
-  };
+  const data = (await response.json()) as { access_token: string };
 
-  storeAuthTokens({
-    access_token: data.access_token,
-    refresh_token: data.refresh_token ?? null,
-  });
+  storeAuthTokens({ access_token: data.access_token });
 
   return data;
 
@@ -2091,15 +2062,9 @@ export async function loginWithGitHub(payload: {
 
 
 
-  const data = (await response.json()) as {
-    access_token: string;
-    refresh_token?: string;
-  };
+  const data = (await response.json()) as { access_token: string };
 
-  storeAuthTokens({
-    access_token: data.access_token,
-    refresh_token: data.refresh_token ?? null,
-  });
+  storeAuthTokens({ access_token: data.access_token });
 
   return data;
 
@@ -2293,19 +2258,17 @@ export async function getProviderEligibility() {
 
 
 export async function logout() {
+  const token = getToken();
   try {
-    if (getToken()) {
-      await request("/auth/logout", {
-        method: "POST",
-        auth: true,
-        credentials: "include",
-      } as RequestInit & { auth?: boolean });
-    }
+    await request("/auth/logout", {
+      method: "POST",
+      credentials: "include",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
   } catch {
     // Always clear local session even if revoke fails (offline / expired).
   }
   setToken(null);
-  setRefreshToken(null);
 }
 
 export async function exportMyData() {

@@ -145,15 +145,10 @@ api_rate_limiter = SlidingWindowRateLimiter(key_prefix="rl:api")
 
 
 def client_ip(request: Request) -> str:
-    """Extract and sanitize client IP address."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        raw_ip = forwarded.split(",")[0].strip()
-        if raw_ip:
-            # Strip port if present (e.g. 192.168.1.1:8080)
-            if ":" in raw_ip and not raw_ip.startswith("[") and raw_ip.count(":") == 1:
-                raw_ip = raw_ip.split(":")[0]
-            return raw_ip
+    """Use the peer address resolved by the trusted ASGI proxy configuration.
+
+    Reading X-Forwarded-For directly lets callers choose their own rate-limit key.
+    """
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
